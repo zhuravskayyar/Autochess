@@ -13,7 +13,7 @@ FILES = ["index.html", "css/style.css"] + sorted(
     "js/" + f for f in os.listdir(os.path.join(SRC, "js")) if f.endswith(".js")) + sorted(
     "js/defs/" + f for f in os.listdir(os.path.join(SRC, "js", "defs")) if f.endswith(".js"))
 # документи копіюються як звичайні нотатки, без обгортки коду
-DOCS = ["gdd.md"]
+DOCS = ["gdd.md", "journal.md"]
 
 def note_name(rel):
     return rel.replace("/", " - ") + ".md"
