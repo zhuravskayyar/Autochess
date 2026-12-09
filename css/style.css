@@ -1,0 +1,141 @@
+/* Воксельний HUD: квадратні блоки, плоскі непрозорі заливки, тверді тіні без розмиття.
+   Палітра та сама: темно-синя панель, кремовий текст, золото, колір вартості --c, червона кнопка продажу. */
+:root{
+  --ink:#f7f3e8;
+  --gold:#ffd45a;
+  --panel:#0f1422;            /* основна панель, непрозора */
+  --panel-deep:#080c15;       /* порожній слот, темніша підкладка */
+  --edge:#05070d;             /* темний контур блоку */
+  --hi:#33405c;               /* світла грань зверху-зліва */
+  --lo:#070a12;               /* темна грань знизу-справа */
+  --shade:rgba(0,0,0,.45);    /* тверда тінь, без розмиття */
+  --bevel:inset 2px 2px 0 var(--hi),inset -2px -2px 0 var(--lo),3px 3px 0 var(--shade);
+  --bevel-press:inset 2px 2px 0 var(--lo),inset -2px -2px 0 var(--hi);
+  --avh:40px;                 /* висота аватарки; міняється в медіа-запитах */
+}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd0ee;color:var(--ink);font-family:ui-monospace,Consolas,"Cascadia Mono","Lucida Console","Courier New",monospace;letter-spacing:.03em;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#c{cursor:grab}
+#c:active{cursor:grabbing}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.ft{position:fixed;transform:translate(-50%,-50%);font-weight:800;font-size:15px;text-shadow:2px 2px 0 #000;animation:up .9s ease-out forwards}
+@keyframes up{to{transform:translate(-50%,-190%);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* верхній центр: раунд і відлік */
+#top{position:fixed;z-index:6;left:0;right:0;top:0;padding:max(8px,env(safe-area-inset-top)) 8px 0;display:flex;justify-content:center;align-items:flex-start;pointer-events:none}
+.chip{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-height:34px;box-sizing:border-box;background:var(--panel);color:var(--ink);border:3px solid var(--edge);border-radius:0;padding:4px 9px;font-family:inherit;font-weight:700;font-size:13px;white-space:nowrap;box-shadow:var(--bevel)}
+#cGold{color:#ffdc76}
+#cHp{color:#ffabb2}
+button.chip{justify-content:center;min-width:38px;min-height:38px;font-size:16px;cursor:pointer;transition:background .08s,transform .08s,box-shadow .08s}
+button.chip:active{transform:translate(2px,2px);box-shadow:var(--bevel-press)}
+
+#toast{position:fixed;z-index:12;left:50%;top:22%;transform:translateX(-50%);box-sizing:border-box;background:var(--panel);color:var(--ink);border:3px solid var(--edge);border-radius:0;padding:10px 16px;font-weight:700;font-size:15px;box-shadow:var(--bevel);opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;max-width:80vw}
+#toast.on{opacity:1}
+
+/* правий стовпець: кнопка магазину з золотом, синергії під нею, кнопки сцени в куті */
+#rcol{position:fixed;z-index:6;top:max(8px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));width:var(--col);display:grid;grid-template-columns:minmax(0,1fr) 30px;grid-template-areas:"shop scn" "syn scn";gap:6px;align-items:start;pointer-events:none}
+#rtop{display:contents}
+#bShop{grid-area:shop;justify-self:end;position:relative;width:52px;height:52px;min-width:0;min-height:0;padding:0}
+#bShop .ic{font-size:24px;line-height:1}
+#gBadge{position:absolute;right:-7px;bottom:-7px;min-width:18px;box-sizing:border-box;padding:1px 4px;background:var(--panel-deep);color:var(--gold);border:2px solid var(--edge);font-style:normal;font-weight:800;font-size:11px;line-height:1.2;text-align:center;box-shadow:inset 1px 1px 0 var(--hi),2px 2px 0 var(--shade)}
+body.shop-open #bShop{border-color:var(--gold);background:#1b2540;box-shadow:var(--bevel-press)}
+#scn{grid-area:scn;display:flex;flex-direction:column;gap:4px}
+#scn .chip{min-width:30px;min-height:30px;width:30px;padding:0;font-size:13px;opacity:.85}
+#syn{grid-area:syn;pointer-events:auto;display:flex;flex-direction:column;flex-wrap:nowrap;gap:4px;box-sizing:border-box;padding:6px;border:3px solid var(--edge);background:var(--panel);box-shadow:var(--bevel);max-height:calc(100vh - 230px);overflow:hidden;min-height:0;margin-top:6px}
+#syn:empty{padding:0;border:0;background:transparent;box-shadow:none;margin:0}
+.sc{display:block;font-size:10px;font-weight:700;padding:3px 5px;border-radius:0;background:var(--panel);color:var(--ink);border:2px solid var(--c);border-left-width:5px;box-shadow:inset 2px 2px 0 var(--hi),3px 3px 0 var(--shade);opacity:.7;white-space:normal;line-height:1.2}
+.sc.on{opacity:1;background:var(--c);color:#10141c;box-shadow:inset 2px 2px 0 rgba(255,255,255,.45),inset -2px -2px 0 rgba(0,0,0,.35),3px 3px 0 var(--shade)}
+
+/* знизу зліва: картка героя */
+#info{position:fixed;z-index:5;left:max(6px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:var(--colI);max-height:calc(100vh - 150px);overflow:auto;box-sizing:border-box;background:var(--panel);color:var(--ink);border:3px solid var(--edge);border-radius:0;padding:8px 10px;font-size:12px;line-height:1.35;display:flex;flex-direction:column;gap:6px;align-items:stretch;box-shadow:var(--bevel)}
+#info[hidden]{display:none}
+#info .hd{display:flex;gap:8px;align-items:center}
+#info .hd .av{flex:none}
+#info b{font-size:14px}
+#info .ab{margin-top:2px;color:#ffe4a0}
+.sell{cursor:pointer;background:#c0392b;color:#fff;border:3px solid #4a0d06;border-radius:0;padding:8px 10px;font-family:inherit;font-weight:700;font-size:12px;white-space:nowrap;width:100%;box-shadow:inset 2px 2px 0 #e35a4a,inset -2px -2px 0 #7a1a10,3px 3px 0 var(--shade)}
+.sell:active{transform:translate(2px,2px);box-shadow:inset 2px 2px 0 #7a1a10,inset -2px -2px 0 #e35a4a}
+
+/* знизу справа: золото, життя, місткість поля */
+#pstat{position:fixed;z-index:5;right:max(6px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:var(--col);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#pstat .chip{display:flex;pointer-events:auto;min-height:30px}
+
+/* магазин: панель, що виїжджає знизу по центру */
+#shopwrap{position:fixed;z-index:9;left:50%;bottom:calc(max(6px,env(safe-area-inset-bottom)) + var(--shopbot,0px));width:min(720px,calc(100vw - 12px));box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--panel);border:3px solid var(--edge);box-shadow:var(--bevel);transform:translate(-50%,calc(100% + 24px));opacity:0;visibility:hidden;pointer-events:none;transition:transform .2s ease-out,opacity .2s ease-out,visibility 0s linear .2s}
+body.shop-open #shopwrap{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .2s ease-out,opacity .2s ease-out,visibility 0s}
+
+#shop{display:flex;align-items:stretch;gap:8px}
+.card{position:relative;overflow:hidden;font-family:inherit;flex:1 1 0;min-width:0;background:var(--panel);color:var(--ink);border:2px solid var(--c);border-radius:0;padding:7px 5px 8px;text-align:center;font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;box-shadow:var(--bevel);transition:transform .08s,filter .14s,box-shadow .08s}
+.card b{font-size:clamp(11px,1vw,13px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card small{font-size:10px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card span{color:var(--gold);font-size:11px;font-weight:800}
+.card.empty{border:2px dashed rgba(230,235,250,.32);background:var(--panel-deep);box-shadow:none;opacity:.25;pointer-events:none;min-height:78px;justify-content:center}
+.card.poor{filter:saturate(.55);opacity:.58}
+.card:not(.empty):active{transform:translate(2px,2px);box-shadow:var(--bevel-press)}
+
+/* аватарка героя: блочна, без градієнтів; кольори з --skin, --shirt, --pants */
+.av{position:relative;display:block;width:28px;height:var(--avh);border:0;border-radius:0;background:transparent;box-shadow:none}
+.av::before,.av::after{content:"";position:absolute;display:block}
+.av::before{left:25%;top:0;width:50%;height:35%;background:var(--skin,#cda27c);box-shadow:inset -3px -3px 0 rgba(0,0,0,.18),inset 3px 3px 0 rgba(255,255,255,.16)}
+.av::after{left:11%;top:35%;width:78%;height:60%;background:var(--pants,#493c35);box-shadow:inset 0 calc(var(--avh) * .27) 0 var(--shirt,#566b46),inset -4px 0 0 rgba(0,0,0,.18)}
+
+#act{display:flex;gap:8px}
+.b{flex:1;border:3px solid var(--edge);border-radius:0;padding:12px 8px;font-family:inherit;font-weight:800;font-size:15px;background:#2b3547;color:var(--ink);box-shadow:inset 3px 3px 0 #465573,inset -3px -3px 0 #161d2b,4px 4px 0 var(--shade);cursor:pointer;transition:transform .08s,filter .14s,box-shadow .08s}
+.b.go{flex:1.4;background:#e0701a;color:#2a1300;box-shadow:inset 3px 3px 0 #ffc14a,inset -3px -3px 0 #a24a0c,4px 4px 0 var(--shade)}
+.b:disabled{opacity:.4;cursor:default}
+.b:not(:disabled):active{transform:translate(2px,2px);box-shadow:inset 3px 3px 0 #161d2b,inset -3px -3px 0 #465573,1px 1px 0 var(--shade)}
+.b.go:not(:disabled):active{box-shadow:inset 3px 3px 0 #a24a0c,inset -3px -3px 0 #ffc14a,1px 1px 0 var(--shade)}
+
+.card:focus-visible,.b:focus-visible,.chip:focus-visible,.sell:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+:root{--col:clamp(112px,32vw,168px);--colI:calc(100vw - var(--col) - 26px)}
+/* ландшафт: стовпці по краях, поле по центру */
+@media (min-aspect-ratio:21/20){
+ :root{--col:clamp(120px,16vw,176px);--colI:var(--col)}
+ #top{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+ #info{max-height:calc(100vh - 70px)}
+ #shopwrap{width:min(720px,calc(100vw - 2 * var(--col) - 28px))}
+ .card{padding:4px 2px 3px;min-height:94px}
+ .b{padding:10px 6px;font-size:14px}
+}
+
+/* оверлеї: вступ і кінець раунду */
+.ov{position:fixed;z-index:20;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,10,16,.6)}
+.ov[hidden]{display:none}
+.box{max-width:380px;max-height:calc(100vh - 28px);overflow:auto;box-sizing:border-box;background:var(--panel);color:var(--ink);border:3px solid var(--edge);border-radius:0;padding:20px 20px 16px;box-shadow:inset 3px 3px 0 var(--hi),inset -3px -3px 0 var(--lo),6px 6px 0 rgba(0,0,0,.5)}
+.box h1{margin:0 0 2px;font-size:22px;color:var(--gold)}
+.box p{margin:6px 0;font-size:14px;line-height:1.4}
+.box ol{margin:8px 0 14px;padding-left:20px;font-size:14px;line-height:1.5}
+.box .b{width:100%}
+@media (max-height:480px){.ov{padding:8px}.box{padding:12px 16px 10px}.box h1{font-size:19px}.box p,.box ol{font-size:13px;line-height:1.35}.box ol{margin:4px 0 8px}}
+
+/* портрет і вузькі екрани */
+@media (max-width:560px){
+ .chip{padding:4px 7px;font-size:12px}
+ button.chip{min-width:34px;min-height:34px}
+ #shop{gap:4px}
+ .card{padding:5px 2px 6px}
+ .av{width:20px;--avh:30px}
+ .card b{font-size:10px}
+ .card small{font-size:8px}
+ .card span{font-size:9px}
+}
+@media (min-aspect-ratio:21/20) and (max-height:430px){
+ .card{font-size:9.5px;gap:1px;min-height:62px;padding:4px 2px 3px}
+ .card b{font-size:10.5px}
+ .card.empty{min-height:62px}
+ .av{width:18px;--avh:26px}
+ .b{padding:8px 6px;font-size:13px}
+ #info{padding:6px 8px;font-size:11px;gap:4px;max-height:calc(100vh - 56px)}
+ #info b{font-size:12px}
+ #pstat .chip{min-height:26px;padding:2px 7px;font-size:12px}
+ #syn{max-height:calc(100vh - 190px)}
+}
+
+@media (hover:hover){
+ button.chip:not(:active):hover{background:#1b2540;transform:translateY(-1px)}
+ .card:not(.empty):not(:active):hover{transform:translateY(-2px);filter:brightness(1.13)}
+ .b:not(:disabled):not(:active):hover{transform:translateY(-2px);filter:brightness(1.08)}
+ .sell:hover{filter:brightness(1.08)}
+}

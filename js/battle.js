@@ -1,0 +1,234 @@
+import * as THREE from 'three';
+import {CLSCOL,TYPES,modsFrom,stats,synCalc} from './data.js';
+import {P,burst,flashLight,ftext,later,ring,rise,shake} from './fx.js';
+import {nextRound} from './game.js';
+import {MV} from './heroes.js';
+import {BOX,scene} from './scene.js';
+import {state} from './state.js';
+import {refreshAll,refreshHUD} from './ui.js';
+import {$,GY,clamp,pick,rnd,toast} from './util.js';
+import {flameCols} from './world.js';
+
+let battleT=0;
+let endTimer=null;
+/* таймер переходу до наступного раунду; скасовуємо, якщо гру перезапустили */
+export function cancelEnd(){if(endTimer){clearTimeout(endTimer);endTimer=null;}}
+export const CAST={};
+export const projs=[];
+export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;}
+export const foes=u=>state.battleUnits.filter(o=>o.alive&&o.team!==u.team);
+export const friends=u=>state.battleUnits.filter(o=>o.alive&&o.team===u.team);
+export const dist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
+export const nearest=(u,l)=>{let b=null,bd=1e9;for(const o of l){const d=dist(u,o);if(d<bd){bd=d;b=o;}}return b;};
+export const here=u=>({x:u.px,y:GY+.05,z:u.pz});
+export function hit(src,t,dmg,o={}){
+  if(!t.alive)return;
+  let d=Math.round(dmg);
+  if(t.shield>0){const a=Math.min(t.shield,d);t.shield-=a;d-=a;}
+  t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);if(t.rig&&d>0)MV.play(t,'hit',1.6,true);
+  const c=CLSCOL[src.T.cls[0]];
+  burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
+  ftext({x:t.px,y:GY+1.6*t.sc,z:t.pz},d>0?String(d):'🛡',o.spell?'#ffd23f':'#ffffff');
+  if(t.hp<=0)die(t);
+}
+export function die(u){
+  u.alive=false;u.mesh.updateMatrixWorld(true);
+  const v=new THREE.Vector3();
+  for(const m of u.parts){m.getWorldPosition(v);
+    const s=(m.scale.x+m.scale.y+m.scale.z)/3*u.sc,a=Math.atan2(v.z-u.pz,v.x-u.px)+rnd(-.6,.6),sp=rnd(1.5,4.8);
+    P(v.x,v.y,v.z,Math.cos(a)*sp,rnd(2,6.5),Math.sin(a)*sp,rnd(1.3,2.2),Math.max(.07,s*.6),m.material.color,-14,{bounce:.45});}
+  rise({x:u.px,y:GY+.4,z:u.pz},['#d6d6d6','#9a9a9a'],10,.3,1.2,.9,.2);
+  shake(.14);u.mesh.visible=false;u.bar.group.visible=false;
+}
+export function fireProj(src,t,dmg,kind,color,spell){
+  const m=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color}));
+  if(kind==='arrow')m.scale.set(.06,.06,.42);else m.scale.setScalar(.2);
+  m.position.set(src.px,GY+.9*src.sc,src.pz);scene.add(m);
+  projs.push({m,src,t,dmg,kind,color,spell,sp:11});
+}
+export function fireMavkaBolt(src,t){
+  const g=new THREE.Group(),col='#9dffc4';
+  const core=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:'#e8fff0'}));core.scale.setScalar(.16);g.add(core);
+  const halo=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45}));halo.scale.setScalar(.3);g.add(halo);
+  const h=(src.rig&&MV)?MV.hand(src):null;
+  const hp=h||{x:src.px+Math.sin(src.face)*.3,y:GY+1.0*src.sc,z:src.pz+Math.cos(src.face)*.3};
+  g.position.set(hp.x,hp.y,hp.z);scene.add(g);
+  burst({x:hp.x,y:hp.y,z:hp.z},[col,'#ffffff'],8,1.6,.07,.35,2);
+  projs.push({m:g,src,t,dmg:src.atk,kind:'bolt',color:col,spell:false,sp:12,bolt:true});
+}
+function dropProj(m){scene.remove(m);m.traverse(o=>{if(o.material)o.material.dispose();});}
+export function updateProjs(dt){
+  for(let i=projs.length-1;i>=0;i--){
+    const p=projs[i];
+    if(!p.t.alive||state.phase==='prep'){scene.remove(p.m);dropProj(p.m);projs.splice(i,1);continue;}
+    const tx=p.t.px,ty=GY+.8,tz=p.t.pz,dx=tx-p.m.position.x,dy=ty-p.m.position.y,dz=tz-p.m.position.z,d=Math.hypot(dx,dy,dz),st=p.sp*dt;
+    if(d<=st+.12){hit(p.src,p.t,p.dmg,{spell:p.spell});scene.remove(p.m);dropProj(p.m);projs.splice(i,1);continue;}
+    p.m.position.x+=dx/d*st;p.m.position.y+=dy/d*st;p.m.position.z+=dz/d*st;p.m.lookAt(tx,ty,tz);if(p.bolt){p.m.rotation.z+=dt*14;p.m.children[1].scale.setScalar(.26+Math.sin(performance.now()*.03)*.05);}
+    P(p.m.position.x,p.m.position.y,p.m.position.z,rnd(-.3,.3),rnd(-.2,.4),rnd(-.3,.3),.3,.07,p.color,0);
+  }
+}
+CAST.bogatyr=u=>{
+  const p=here(u);ring(p,['#c9a24a','#8a6a3a','#e8e0c8'],1.7,36,.5,.16);burst({x:p.x,y:GY+.2,z:p.z},['#8a6a3a','#6b5030','#c9a24a'],20,3,.12,.7,5);shake(.16);
+  for(const o of foes(u))if(dist(u,o)<=1.8){hit(u,o,u.atk*2*u.mods.spell,{spell:true});o.stun=Math.max(o.stun||0,1.3);}
+};
+CAST.strilets=u=>{const t=u.target;if(!t)return;for(let i=0;i<3;i++)later(i*.14,()=>{if(u.alive&&t.alive)fireProj(u,t,u.atk*1.35*u.mods.spell,'arrow','#ffd23f',true);});};
+CAST.domovyk=u=>{
+  u.shield=(120+u.atk*4)*u.mods.spell;u.shieldT=5;const p=here(u);
+  ring(p,['#ffd23f','#fff3a0'],1.1,24,.5,.1);rise({x:p.x,y:GY+.2,z:p.z},['#ffd23f','#fff3a0','#ffffff'],26,.55,3,1,.1);
+  ftext({x:p.x,y:GY+1.8*u.sc,z:p.z},'Щит','#ffd23f');
+};
+export const bflies=[];
+export function healAlly(o,heal){
+  if(!o.alive)return;
+  o.hp=Math.min(o.maxhp,o.hp+heal);
+  rise({x:o.px,y:GY+.2,z:o.pz},['#4ed07a','#9bffb0','#ffffff','#ff9fc0'],MV?6:16,.4,2.4,1.1,.1);
+  ftext({x:o.px,y:GY+1.6*o.sc,z:o.pz},'+'+Math.round(heal),'#7dff9a');
+}
+CAST.mavka=u=>{
+  const heal=(60+u.atk*3)*u.mods.spell;
+  const near=friends(u).filter(o=>dist(u,o)<=2.8);
+  if(!MV||!u.rig){   // запасний варіант: проста модель, миттєве цілення
+    for(const o of near)healAlly(o,heal);
+    ring(here(u),['#4ed07a','#9bffb0'],2.8,40,.7,.12);return;
+  }
+  // «Духи лісу»: Мавка розкриває руни, метелики летять до поранених союзників і зцілюють їх по прильоту
+  const p=here(u);
+  u.lock=1.05;MV.play(u,'skill2',2.4);
+  ring(p,['#5af5c0','#9dffd9','#c8ffe8'],1.7,24,.6,.1);
+  rise({x:p.x,y:GY+.2,z:p.z},['#9dffd9','#5af5c0','#ffd96a'],10,.4,2.2,.8,.09);
+  near.sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp).slice(0,6).forEach((o,i)=>later(.38+i*.07,()=>{
+    const g=MV.makeButterfly(i%2?'#5af5c0':'#9dffd9');scene.add(g);
+    bflies.push({g,to:o,heal,k:i,t:0,dur:.62,sx:u.px,sy:GY+.8*u.sc,sz:u.pz});
+  }));
+};
+export function updateFx(dt,t){
+  for(let i=bflies.length-1;i>=0;i--){
+    const b=bflies[i],o=b.to,g=b.g;b.t+=dt/b.dur;
+    const k=Math.min(1,b.t),e=k*k*(3-2*k);
+    const ex=o.px,ey=GY+.9*o.sc,ez=o.pz;
+    const dx=ex-b.sx,dz=ez-b.sz,l=Math.hypot(dx,dz)||1,ux=-dz/l,uz=dx/l;
+    const amp=.32*Math.sin(Math.PI*k),ph=k*7+b.k*1.05;
+    const px=b.sx+dx*e+ux*Math.cos(ph)*amp,pz=b.sz+dz*e+uz*Math.cos(ph)*amp;
+    const py=b.sy+(ey-b.sy)*e+.3*Math.sin(Math.PI*k)+Math.sin(ph)*amp*.6;
+    const fy=Math.atan2(px-g.position.x,pz-g.position.z);
+    if(k>0&&(px!==g.position.x||pz!==g.position.z))g.rotation.y=fy;
+    g.position.set(px,py,pz);
+    MV.flapButterfly(g,t*32+b.k);
+    if(Math.random()<dt*22)P(px+rnd(-.05,.05),py,pz+rnd(-.05,.05),rnd(-.15,.15),rnd(-.3,.1),rnd(-.15,.15),.55,.07,pick(['#9dffd9','#5af5c0','#c8ffe8']),0);
+    if(k>=1){
+      scene.remove(g);bflies.splice(i,1);
+      healAlly(o,b.heal);
+      if(o.alive){
+        burst({x:o.px,y:GY+.8*o.sc,z:o.pz},['#9dffd9','#c8ffe8','#5af5c0'],6,1.8,.08,.6,2.5,-4);
+        ring({x:o.px,y:GY+.2,z:o.pz},['#9dffd9','#5af5c0'],.9,10,.5,.08);
+      }
+    }
+  }
+}
+CAST.vovkulaka=u=>{
+  const t=foes(u).sort((a,b)=>dist(u,b)-dist(u,a))[0];if(!t)return;
+  const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||1;
+  u.jump={t:0,dur:.5,sx:u.px,sz:u.pz,ex:t.px-dx/d*.9,ez:t.pz-dz/d*.9,tg:t};
+  burst(here(u),['#8a8d96','#ffffff'],12,2.5,.1,.5,3);
+};
+export function landWolf(u){
+  const t=u.jump.tg;u.jump=null;u.jy=0;
+  ring(here(u),['#c9b27c','#8a8d96','#ff4a4a'],1.5,30,.45,.14);burst({x:u.px,y:GY+.3,z:u.pz},['#ff4a4a','#ffffff'],16,3,.1,.6,4);shake(.12);
+  if(t.alive){hit(u,t,u.atk*2.2*u.mods.spell,{spell:true});t.dot={src:u,dps:u.atk*.5*u.mods.spell,t:3,acc:0};}
+}
+CAST.vodyanyk=u=>{
+  const t=u.target;if(!t)return;const c={x:t.px,y:GY+.05,z:t.pz};
+  ring(c,['#4cc2ff','#a8e8ff','#ffffff'],2.5,44,.6,.16);burst({x:c.x,y:GY+.3,z:c.z},['#4cc2ff','#a8e8ff','#ffffff'],26,3.2,.12,.8,6);
+  for(const o of foes(u)){const d=dist(t,o);if(d<=2.5){hit(u,o,u.atk*1.8*u.mods.spell,{spell:true});const dx=o.px-t.px,dz=o.pz-t.pz,l=Math.hypot(dx,dz)||1;o.kb={vx:dx/l*4,vz:dz/l*4,t:.25};}}
+  shake(.1);
+};
+export function lightning(x,z){
+  for(let k=0;k<26;k++)P(x+rnd(-.12,.12),GY+k*.5,z+rnd(-.12,.12),rnd(-.3,.3),0,rnd(-.3,.3),rnd(.25,.5),rnd(.16,.3),pick(['#ffffff','#fff3a0','#9fd8ff']),0);
+  burst({x,y:GY+.2,z},['#ffffff','#fff3a0','#9fd8ff'],22,4,.11,.6,5);ring({x,z},['#9fd8ff','#ffffff'],1.2,22,.35,.1);
+  flashLight(x,z,'#bfe3ff',160);shake(.14);
+}
+CAST.volkhv=u=>{
+  const ts=foes(u).sort((a,b)=>dist(u,a)-dist(u,b)).slice(0,3);
+  ts.forEach((t,i)=>later(i*.16,()=>{if(!t.alive)return;lightning(t.px,t.pz);hit(u,t,u.atk*2.6*u.mods.spell,{spell:true});}));
+  rise({x:u.px,y:GY+1.4,z:u.pz},['#ffe46b','#ffffff'],14,.3,2,.7,.08);
+};
+CAST.zmey=u=>{
+  const t=u.target;if(!t)return;const dx=t.px-u.px,dz=t.pz-u.pz,l=Math.hypot(dx,dz)||1,nx=dx/l,nz=dz/l;
+  const ox=u.px+nx*.7,oy=GY+1.2*u.sc,oz=u.pz+nz*.7;
+  for(let i=0;i<110;i++){const a=rnd(-.4,.4),s=rnd(5,10),c=Math.cos(a),sn=Math.sin(a),vx=(nx*c-nz*sn)*s,vz=(nx*sn+nz*c)*s;
+    P(ox,oy+rnd(-.1,.1),oz,vx,rnd(-.4,1.2),vz,rnd(.4,.85),rnd(.2,.36),pick(flameCols),1.5,{drag:1.1});}
+  for(const o of foes(u)){const ex=o.px-u.px,ez=o.pz-u.pz,d=Math.hypot(ex,ez);if(d>4.4||d<.01)continue;
+    if((ex*nx+ez*nz)/d>.78){hit(u,o,u.atk*2.2*u.mods.spell,{spell:true});rise({x:o.px,y:GY+.3,z:o.pz},flameCols,12,.3,3,.9,.14);}}
+  flashLight(u.px+nx*2,u.pz+nz*2,'#ff9a3a',70);shake(.12);
+};
+export const CASTNAME=k=>TYPES[k].ab;
+
+export function startBattle(){
+  if(state.phase!=='prep')return;
+  // Порожнє поле більше не блокує раунд: бій іде, гравець його програє — як у референсі.
+  state.selected=null;state.inspect=null;state.phase='battle';battleT=0;
+  const mine=state.units.filter(u=>u.slot.kind==='board');
+  state.battleUnits=mine.concat(state.enemies);
+  const sp=synCalc(mine),se=synCalc(state.enemies);
+  for(const u of state.battleUnits){
+    u.mods=modsFrom(u.team==='p'?sp:se,u);
+    const st=stats(u,u.team==='e'?state.enemyMult:1);
+    u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
+    u.mesh.visible=true;u.bar.group.visible=true;
+  }
+  refreshAll();toast('Бій!');
+}
+export function battleStep(dt){
+  battleT+=dt;
+  for(const u of state.battleUnits){
+    if(!u.alive)continue;
+    u.moving=0;
+    if(u.shield>0){u.shieldT-=dt;if(u.shieldT<=0)u.shield=0;else if(Math.random()<dt*10)P(u.px+rnd(-.35,.35),GY+rnd(.3,1.2),u.pz+rnd(-.35,.35),0,.6,0,.5,.08,'#ffd23f',0);}
+    if(u.dot){u.dot.t-=dt;u.dot.acc+=dt;if(u.dot.acc>=.5){u.dot.acc=0;hit(u.dot.src,u,u.dot.dps*.5);if(!u.alive)continue;}if(u.dot.t<=0)u.dot=null;
+      if(u.dot&&Math.random()<dt*12)P(u.px,GY+.9,u.pz,rnd(-.4,.4),rnd(.5,1.5),rnd(-.4,.4),.5,.08,'#ff3b3b',-6);}
+    if(u.kb){u.px+=u.kb.vx*dt;u.pz+=u.kb.vz*dt;u.kb.t-=dt;if(u.kb.t<=0)u.kb=null;continue;}
+    if(u.stun>0){u.stun-=dt;if(Math.random()<dt*9)P(u.px+rnd(-.2,.2),GY+1.5*u.sc,u.pz+rnd(-.2,.2),0,1,0,.4,.08,'#ffe46b',0);continue;}
+    if(u.lock>0){u.lock-=dt;continue;}
+    if(u.jump){const j=u.jump;j.t+=dt/j.dur;const k=Math.min(1,j.t);u.px=j.sx+(j.ex-j.sx)*k;u.pz=j.sz+(j.ez-j.sz)*k;u.jy=Math.sin(k*Math.PI)*2.2;u.face=Math.atan2(j.ex-j.sx,j.ez-j.sz);
+      P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
+    if(!u.target||!u.target.alive||(u.retarget-=dt)<=0){u.target=nearest(u,foes(u));u.retarget=.4;}
+    const t=u.target;if(!t)continue;
+    const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||.001;u.face=Math.atan2(dx,dz);
+    if(u.mana>=u.T.mana){u.mana=0;u.castT=1;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
+    if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
+      u.wind.t-=dt;
+      if(u.wind.t<=0){const w=u.wind;u.wind=null;
+        if(u.alive&&w.t2.alive&&state.phase==='battle'){
+          if(u.T.rng<2){hit(u,w.t2,u.atk);u.px+=Math.sin(u.face)*.12;u.pz+=Math.cos(u.face)*.12;}
+          else if(u.key==='mavka')fireMavkaBolt(u,w.t2);
+          else fireProj(u,w.t2,u.atk,u.key==='strilets'?'arrow':'orb',u.key==='strilets'?'#ffd23f':CLSCOL[u.T.cls[0]],false);}}
+      continue;}
+    if(d<=u.T.rng){
+      u.cd-=dt;
+      if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd);u.atkT=1;u.mana=Math.min(u.T.mana,u.mana+10*u.mods.mana);
+        const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
+        u.wind={t:u.rig?0.4/sp:(u.T.rng<2?.16:.2),t2:t};}
+    }else{const s=u.T.spd*dt;u.px+=dx/d*s;u.pz+=dz/d*s;u.moving=1;}
+  }
+  for(let i=0;i<state.battleUnits.length;i++){const a=state.battleUnits[i];if(!a.alive||a.jump)continue;
+    for(let j=i+1;j<state.battleUnits.length;j++){const b=state.battleUnits[j];if(!b.alive||b.jump)continue;
+      const dx=b.px-a.px,dz=b.pz-a.pz,d=Math.hypot(dx,dz);
+      if(d<.62&&d>.001){const k=(.62-d)/2/d;a.px-=dx*k;a.pz-=dz*k;b.px+=dx*k;b.pz+=dz*k;}}
+    a.px=clamp(a.px,-4.2,4.2);a.pz=clamp(a.pz,-4.2,4.2);}
+  const pa=state.battleUnits.filter(u=>u.alive&&u.team==='p').length,ea=state.battleUnits.filter(u=>u.alive&&u.team==='e').length;
+  if(pa===0||ea===0||battleT>45)endBattle(pa,ea);
+}
+export function endBattle(pa,ea){
+  state.phase='result';
+  let win=false,text;
+  if(ea===0&&pa>0)win=true;
+  else if(pa>0&&ea>0){const hp=t=>state.battleUnits.filter(u=>u.alive&&u.team===t).reduce((s,u)=>s+u.hp/u.maxhp,0);win=hp('p')>hp('e');}
+  if(win){text='Перемога!';state.streak=(state.streak||0)+1;}
+  else{const loss=2+ea+Math.floor(state.round/3);state.hp-=loss;text=`Поразка · −${loss}❤`;state.streak=0;}
+  toast(text);
+  for(const u of state.battleUnits)if(u.alive&&(u.team==='p')===win){u.castT=1;if(u.rig)MV.play(u,'jump',.85);
+    for(let i=0;i<12;i++)P(u.px+rnd(-.4,.4),GY+1.3,u.pz+rnd(-.4,.4),rnd(-1,1),rnd(3,6),rnd(-1,1),rnd(.8,1.3),rnd(.08,.14),pick(['#ffd23f','#ff6b81','#7bd34a','#4c8dff','#ffffff']),-9);}
+  refreshHUD();
+  endTimer=setTimeout(()=>{endTimer=null;nextRound(win);},2200);
+}

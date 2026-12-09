@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Слов’янські авто-шахи — вокселний прототип</title>
+<meta name="claude:search" content="Вокселна 3D-гра в жанрі авто-шахів зі слов’янським сетингом, розрахована на горизонтальний екран телефона: острів із лісом, хатами, річкою та ідолом, дошка 8×8, герої-вокселі (Богатир, Мавка зі скелетною анімацією, Волхв, Змій Горинич). Купуєш героїв, ставиш на поле, зливаєш трьох в одного і дивишся автобій із вокселними ефектами. Схоже на Dota Auto Chess або Teamfight Tactics у стилі Minecraft.">
+
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx"></div>
+
+
+<div id="top"><span class="chip" id="cRound"></span></div>
+<div id="rcol">
+  <div id="rtop">
+    <button class="chip" id="bShop" aria-label="Магазин" aria-expanded="false" title="Магазин"><span class="ic">🛒</span><i id="gBadge"></i></button>
+    <div id="scn"><button class="chip" id="bTime" aria-label="День / вечір" title="День / вечір">🌙</button><button class="chip" id="bCam" aria-label="Повернути камеру. Кут змінюється тільки вгору і вниз" title="Повернути камеру до поля. Кут змінюється тільки вгору і вниз">↺</button><button class="chip" id="bWorld" aria-label="Огляд світу" title="Огляд усього острова">🌍</button></div>
+  </div>
+  <div id="syn"></div>
+</div>
+<div id="toast"></div>
+
+<div id="info" hidden></div>
+<div id="pstat"><span class="chip" id="cGold"></span><span class="chip" id="cHp"></span><span class="chip" id="cBoard"></span></div>
+
+<div id="shopwrap">
+  <div id="shop"></div>
+  <div id="act"><button class="b" id="bRoll">🔄 Оновити · 2💰</button></div>
+</div>
+
+<div class="ov" id="end" hidden><div class="box">
+  <h1 id="endT"></h1><p id="endP"></p>
+  <button class="b go" id="bAgain">Грати знову</button>
+</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

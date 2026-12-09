@@ -1,0 +1,27 @@
+
+
+export const CLSCOL={'Воїн':'#ff6b4a','Мисливець':'#7bd34a','Дух':'#58e0b0','Чаклун':'#a98bff','Звір':'#ff9d3a'};
+export const COSTCOL={1:'#9aa4b2',2:'#58c46a',3:'#4c8dff',4:'#c76bff',5:'#ffd23f'};
+export const TYPES={
+ bogatyr:{n:'Богатир',cls:['Воїн'],cost:1,hp:700,atk:48,rng:1.3,as:.9,spd:1.8,mana:70,skin:'#e8b88a',shirt:'#b23a2e',pants:'#4a3a2a',ab:'Удар щитом',abd:'б’є по площі навколо себе й оглушує ворогів'},
+ strilets:{n:'Стрілець',cls:['Мисливець'],cost:1,hp:430,atk:42,rng:4.2,as:.85,spd:1.6,mana:60,skin:'#e8b88a',shirt:'#3f7d3a',pants:'#6a4d2e',ab:'Рій стріл',abd:'випускає три потужні стріли по цілі'},
+ domovyk:{n:'Домовик',cls:['Воїн','Дух'],cost:2,hp:650,atk:32,rng:1.3,as:.8,spd:1.6,mana:60,skin:'#d9a37a',shirt:'#8b5a2b',pants:'#5a3b1e',ab:'Хатній оберіг',abd:'золотий щит поглинає шкоду'},
+ mavka:{n:'Мавка',cls:['Дух'],cost:2,hp:420,atk:30,rng:3.2,as:.8,spd:1.7,mana:55,skin:'#e6b99b',shirt:'#1e4630',pants:'#5d9a2e',ab:'Лісове цілення',abd:'метелики-духи летять до союзників поруч і зцілюють їх'},
+ vovkulaka:{n:'Вовкулака',cls:['Звір','Мисливець'],cost:2,hp:520,atk:58,rng:1.3,as:1.1,spd:2.4,mana:50,skin:'#8a8d96',shirt:'#6f727b',pants:'#4a4c55',ab:'Стрибок вовка',abd:'стрибає на найдальшого ворога й кусає до крові'},
+ vodyanyk:{n:'Водяник',cls:['Дух','Чаклун'],cost:3,hp:560,atk:40,rng:2.8,as:.8,spd:1.6,mana:65,skin:'#4fa89a',shirt:'#2c6e8f',pants:'#214f6b',ab:'Водяна хвиля',abd:'відкидає й шкодить ворогам навколо цілі'},
+ volkhv:{n:'Волхв',cls:['Чаклун'],cost:3,hp:440,atk:45,rng:3.6,as:.75,spd:1.6,mana:70,skin:'#e8b88a',shirt:'#e9e4d0',pants:'#2c3f8f',ab:'Грім Перуна',abd:'три удари блискавки по ворогах'},
+ zmey:{n:'Змій Горинич',cls:['Звір','Чаклун'],cost:4,hp:950,atk:62,rng:3.2,as:.7,spd:1.5,mana:80,skin:'#4a9a52',shirt:'#3d8a45',pants:'#2e6b36',ab:'Вогняне дихання',abd:'випалює все полум’ям перед собою'}
+};
+export const KEYS=Object.keys(TYPES);
+export const stats=(u,m=1)=>({hp:Math.round(u.T.hp*Math.pow(1.8,u.star-1)*m),atk:Math.round(u.T.atk*Math.pow(1.65,u.star-1)*m)});
+export const sellValue=u=>u.T.cost*(u.star===1?1:u.star===2?3:9);
+export const synCalc=list=>{const sets={};for(const u of list)for(const c of u.T.cls)(sets[c]||(sets[c]=new Set())).add(u.key);
+  const res={};for(const c in sets){const n=sets[c].size;res[c]={n,lvl:n>=3?2:n>=2?1:0};}return res;};
+export function modsFrom(res,u){
+  const m={hp:1,atk:1,aspd:1,mana:1,spell:1};
+  for(const c of u.T.cls){const l=(res[c]&&res[c].lvl)||0;if(!l)continue;const k=l-1;
+    if(c==='Воїн')m.hp*=[1.25,1.6][k];else if(c==='Мисливець')m.aspd*=[1.25,1.55][k];
+    else if(c==='Дух')m.mana*=[1.4,1.9][k];else if(c==='Чаклун')m.spell*=[1.3,1.7][k];else if(c==='Звір')m.atk*=[1.2,1.45][k];}
+  return m;
+}
+export const SYNDESC={'Воїн':'+здоров’я','Мисливець':'+швидкість атаки','Дух':'+мана','Чаклун':'+сила заклять','Звір':'+шкода'};
