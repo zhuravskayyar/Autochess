@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {CLSCOL,TYPES,modsFrom,stats,synCalc} from './data.js';
 import {P,burst,flashLight,ftext,later,ring,rise,shake} from './fx.js';
 import {nextRound} from './game.js';
-import {MV} from './heroes.js';
+import {DIE_T,MV,resetPose} from './heroes.js';
 import {BOX,scene} from './scene.js';
 import {state} from './state.js';
 import {refreshAll,refreshHUD} from './ui.js';
@@ -25,20 +25,20 @@ export function hit(src,t,dmg,o={}){
   if(!t.alive)return;
   let d=Math.round(dmg);
   if(t.shield>0){const a=Math.min(t.shield,d);t.shield-=a;d-=a;}
-  t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);if(t.rig&&d>0)MV.play(t,'hit',1.6,true);
+  t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
+  if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
   const c=CLSCOL[src.T.cls[0]];
   burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
   ftext({x:t.px,y:GY+1.6*t.sc,z:t.pz},d>0?String(d):'🛡',o.spell?'#ffd23f':'#ffffff');
   if(t.hp<=0)die(t);
 }
+/* Смерть не вибух, а падіння: тіло складається DIE_T секунд, і лише потім
+   розсипається на кубики (shatterUnit у heroes.js, звідти ж і сама поза падіння). */
 export function die(u){
-  u.alive=false;u.mesh.updateMatrixWorld(true);
-  const v=new THREE.Vector3();
-  for(const m of u.parts){m.getWorldPosition(v);
-    const s=(m.scale.x+m.scale.y+m.scale.z)/3*u.sc,a=Math.atan2(v.z-u.pz,v.x-u.px)+rnd(-.6,.6),sp=rnd(1.5,4.8);
-    P(v.x,v.y,v.z,Math.cos(a)*sp,rnd(2,6.5),Math.sin(a)*sp,rnd(1.3,2.2),Math.max(.07,s*.6),m.material.color,-14,{bounce:.45});}
-  rise({x:u.px,y:GY+.4,z:u.pz},['#d6d6d6','#9a9a9a'],10,.3,1.2,.9,.2);
-  shake(.14);u.mesh.visible=false;u.bar.group.visible=false;
+  u.alive=false;u.bar.group.visible=false;
+  u.dying=DIE_T;u.dyingK=0;u.wind=null;u.jump=null;u.kb=null;u.dot=null;u.moving=0;
+  if(u.rig)MV.play(u,'hit',1.3);
+  shake(.08);
 }
 export function fireProj(src,t,dmg,kind,color,spell){
   const m=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color}));
@@ -175,6 +175,7 @@ export function startBattle(){
     const st=stats(u,u.team==='e'?state.enemyMult:1);
     u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
+    resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
   }
   refreshAll();toast('Бій!');
@@ -227,7 +228,7 @@ export function endBattle(pa,ea){
   if(win){text='Перемога!';state.streak=(state.streak||0)+1;}
   else{const loss=2+ea+Math.floor(state.round/3);state.hp-=loss;text=`Поразка · −${loss}❤`;state.streak=0;}
   toast(text);
-  for(const u of state.battleUnits)if(u.alive&&(u.team==='p')===win){u.castT=1;if(u.rig)MV.play(u,'jump',.85);
+  for(const u of state.battleUnits)if(u.alive&&(u.team==='p')===win){if(u.rig)MV.play(u,'jump',.85);else u.cheer=1;
     for(let i=0;i<12;i++)P(u.px+rnd(-.4,.4),GY+1.3,u.pz+rnd(-.4,.4),rnd(-1,1),rnd(3,6),rnd(-1,1),rnd(.8,1.3),rnd(.08,.14),pick(['#ffd23f','#ff6b81','#7bd34a','#4c8dff','#ffffff']),-9);}
   refreshHUD();
   endTimer=setTimeout(()=>{endTimer=null;nextRound(win);},2200);

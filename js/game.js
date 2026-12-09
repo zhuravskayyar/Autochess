@@ -1,6 +1,6 @@
 import {bflies,cancelEnd,clearProjs} from './battle.js';
 import {KEYS,TYPES} from './data.js';
-import {MV,createUnit,destroyMesh} from './heroes.js';
+import {createUnit,destroyMesh,resetPose} from './heroes.js';
 import {clearTimers} from './fx.js';
 import {scene} from './scene.js';
 import {allUnits,autoArrange,checkMerges,rollShop,snap,state} from './state.js';
@@ -14,7 +14,7 @@ export function nextRound(win){
   if(win&&state.round>=12){showEnd(true);return;}
   state.gold+=5+(win?1:0)+Math.min(3,Math.floor(state.gold/10));
   state.round++;
-  for(const u of state.units){u.alive=true;u.mesh.visible=true;u.bar.group.visible=true;u.castT=0;u.atkT=0;u.moving=0;u.stun=0;u.jump=null;u.kb=null;u.dot=null;u.flash=0;u.lock=0;if(u.rig)MV.reset(u);snap(u);u.face=Math.PI;u.mesh.rotation.y=Math.PI;}
+  for(const u of state.units){u.alive=true;u.mesh.visible=true;u.bar.group.visible=true;u.moving=0;u.stun=0;u.jump=null;u.kb=null;u.dot=null;u.flash=0;u.lock=0;resetPose(u);snap(u);u.face=Math.PI;u.mesh.rotation.y=Math.PI;}
   state.phase='prep';state.prepT=30;for(const u of state.units)u.benched=false;checkMerges();autoArrange();spawnEnemies();rollShop();refreshAll();toast(`Раунд ${state.round}`);
 }
 export function spawnEnemies(){

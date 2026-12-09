@@ -13,11 +13,63 @@ const FACES=[
   [[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]]
 ];
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const ss=v=>{v=v<0?0:v>1?1:v;return v*v*(3-2*v);};        // м'який вхід і вихід замість лінійного
 function qrot(q,x,y,z){
   const qx=q[0],qy=q[1],qz=q[2],qw=q[3];
   const tx=2*(qy*z-qz*y),ty=2*(qz*x-qx*z),tz=2*(qx*y-qy*x);
   return [x+qw*tx+(qy*tz-qz*ty),y+qw*ty+(qz*tx-qx*tz),z+qw*tz+(qx*ty-qy*tx)];
 }
+const IDX={};DATA.joints.forEach((j,i)=>{IDX[j.n]=i;});
+
+/* ─────────── ★2 і ★3: домальовані частини ───────────
+   GDD, розділ 11: наявну модель, анімації та VFX метеликів ★1 не змінюємо.
+   Тому зірки не множник розміру, а власні варіанти: ті самі 37 кісток і ті самі
+   310 боксів ★1 ПЛЮС домальоване. Кожна частина — у системі координат своєї кістки,
+   як і дані ★1, тож усі анімації й вторинний рух працюють на них без змін. */
+const pt=(j,s,c,col,em,q)=>({j:IDX[j],s,c,q:q||[0,0,0,1],col,em:em||0});
+const ring=(n,fn)=>{const o=[];for(let i=0;i<n;i++)o.push(...fn(i/n*6.28318,i));return o;};
+
+/* ★2 — багатший костюм: золота вишивка на сорочці, пояс із пряжкою,
+   другий ряд вишивки по подолу, обручі на рукавах. */
+const STAR2=[
+  ...[-.46,-.23,0,.23,.46].map(x=>pt('UpperTorso',[.14,.14,.05],[x,.30,.455],'#f2b73c')),
+  ...[-.345,-.115,.115,.345].map(x=>pt('UpperTorso',[.1,.1,.05],[x,.45,.455],'#b8604f')),
+  pt('LowerTorso',[1.46,.18,.95],[0,.42,0],'#b8604f'),
+  pt('LowerTorso',[.3,.24,.06],[0,.42,.5],'#f2b73c'),
+  ...[-1.3,-.975,-.65,-.325,0,.325,.65,.975,1.3].map((x,i)=>pt('S5',[.3,.16,.1],[x,-.40,1.16],i%2?'#f2b73c':'#efe3c3')),
+  ...[-1.3,-.975,-.65,-.325,0,.325,.65,.975,1.3].map((x,i)=>pt('S5',[.3,.16,.1],[x,-.40,-1.16],i%2?'#efe3c3':'#f2b73c')),
+  pt('LCuffB',[.64,.14,.56],[-.115,-.1,0],'#f2b73c'),
+  pt('RCuffB',[.64,.14,.56],[.115,-.1,0],'#f2b73c')
+];
+/* ★3 — атрибут і світіння: посох-гілка з вогником у правій руці, другий вінок
+   по рогах-гілках, вищі гілки, світлий контур по подолу й плечах, густіше коло вогників. */
+const STAR3=[
+  pt('RHand',[.16,3.1,.16],[.06,-.75,.26],'#7a5230'),
+  pt('RHand',[.12,.52,.12],[.24,.46,.26],'#5d9a2e',0,[0,0,-.2,.9798]),
+  pt('RHand',[.12,.46,.12],[-.1,.3,.26],'#5d9a2e',0,[0,0,.22,.9755]),
+  pt('RHand',[.72,.1,.72],[.06,.72,.26],'#9dffd9',1),
+  pt('RHand',[.4,.4,.4],[.06,.92,.26],'#5af5c0',1),
+  ...ring(8,(a,i)=>[
+    pt('Head',[.26,.2,.26],[Math.cos(a)*.9,1.88,Math.sin(a)*.78-.05],'#f8f0d8'),
+    pt('Head',[.12,.1,.12],[Math.cos(a)*.9,1.99,Math.sin(a)*.78-.05],'#f2b73c',1)
+  ]),
+  pt('Head',[.18,.9,.18],[1.14,3.76,-.12],'#7a5230',0,[0,0,-.2244,.9745]),
+  pt('Head',[.18,.9,.18],[-1.14,3.76,-.12],'#7a5230',0,[0,0,.2244,.9745]),
+  pt('Head',[.3,.1,.3],[1.44,4.14,-.12],'#5d9a2e'),
+  pt('Head',[.3,.1,.3],[-1.44,4.14,-.12],'#5d9a2e'),
+  pt('Head',[.14,.14,.14],[1.44,4.24,-.12],'#9dffd9',1),
+  pt('Head',[.14,.14,.14],[-1.44,4.24,-.12],'#9dffd9',1),
+  pt('S5',[3.04,.08,2.24],[0,-.49,0],'#5af5c0',1),
+  pt('UpperTorso',[1.46,.06,.96],[0,.145,0],'#9dffd9',1),
+  pt('LUpperArm',[.5,.08,.5],[0,-.06,0],'#9dffd9',1),
+  pt('RUpperArm',[.5,.08,.5],[0,-.06,0],'#9dffd9',1),
+  ...ring(6,(a,i)=>[pt('MoteRing',[.12,.12,.12],[Math.cos(a)*2.5,.4+.9*Math.sin(a*2),Math.sin(a)*2.5],i%2?'#9dffd9':'#f2b73c',1)])
+];
+const EXTRA={1:[],2:STAR2,3:STAR2.concat(STAR3)};
+/* ★3 — глибша зелень сукні й яскравіше листя; ★1 і ★2 кольори не змінюються */
+const RECOL={3:{'#1e4630':'#17402e','#1f4a35':'#1b533a','#5d9a2e':'#6cb436'}};
+/* скільки метеликів-супутників кружляє навколо: ★1 має свого в кістці BFly */
+const COMPANIONS={1:0,2:1,3:2};
 
 /* вторинний рух: ланцюжки кісток, що «запізнюються» за рухом героя */
 const CHAINS=[
@@ -53,47 +105,53 @@ function toGeo(THREE,a){
   g.setIndex(a.i);
   return g;
 }
-function buildGeoms(THREE){
+function buildGeoms(THREE,star){
   const mk=()=>({p:[],n:[],c:[],i:[]}),acc=DATA.joints.map(()=>({lit:mk(),glow:mk()}));
-  const col=new THREE.Color();
-  for(const p of DATA.parts){col.set(p.col);addMesh(p.em?acc[p.j].glow:acc[p.j].lit,p,col);}
+  const col=new THREE.Color(),rc=RECOL[star]||{};
+  for(const p of DATA.parts.concat(EXTRA[star]||[])){col.set(rc[p.col]||p.col);addMesh(p.em?acc[p.j].glow:acc[p.j].lit,p,col);}
   return acc.map(a=>({lit:toGeo(THREE,a.lit),glow:toGeo(THREE,a.glow)}));
 }
 function compileClips(){
-  const idx={};DATA.joints.forEach((j,i)=>{idx[j.n]=i;});
   const out={};
   for(const k in DATA.clips){
     const c=DATA.clips[k],tr=[];
     for(const jn in c.tracks){
       const T=c.tracks[jn];
-      tr.push({j:idx[jn],r:T.r?Float32Array.from([].concat(...T.r)):null,t:T.t?Float32Array.from([].concat(...T.t)):null});
+      tr.push({j:IDX[jn],r:T.r?Float32Array.from([].concat(...T.r)):null,t:T.t?Float32Array.from([].concat(...T.t)):null});
     }
     out[k]={dur:c.dur,loop:c.loop,fps:c.fps,frames:c.frames,tr};
   }
   return out;
 }
+/* Кадри зшиваємо сплайном Catmull-Rom, а не прямою: кінцівка входить у рух і виходить
+   з нього плавно й злегка перелітає ціль, замість зламів на кожному кадрі. */
 function sample(c,time,out){
   out.fill(0);
-  let f=time*c.fps,a,b;const n=c.frames;
-  if(c.loop){f=((f%n)+n)%n;a=Math.floor(f);b=(a+1)%n;}
-  else{f=clamp(f,0,n-1);a=Math.floor(f);b=Math.min(a+1,n-1);}
-  const w=f-a;
+  let f=time*c.fps;const n=c.frames;
+  if(c.loop)f=((f%n)+n)%n;else f=clamp(f,0,n-1);
+  const i1=Math.floor(f),w=f-i1;
+  const wr=c.loop?(i=>((i%n)+n)%n):(i=>clamp(i,0,n-1));
+  const i0=wr(i1-1)*3,ia=wr(i1)*3,i2=wr(i1+1)*3,i3=wr(i1+2)*3;
+  const w2=w*w,w3=w2*w;
+  const a0=-.5*w3+w2-.5*w,a1=1.5*w3-2.5*w2+1,a2=-1.5*w3+2*w2+.5*w,a3=.5*w3-.5*w2;
   for(const tr of c.tr){
-    const o=tr.j*6;
-    if(tr.r)for(let k=0;k<3;k++)out[o+k]=tr.r[a*3+k]*(1-w)+tr.r[b*3+k]*w;
-    if(tr.t)for(let k=0;k<3;k++)out[o+3+k]=tr.t[a*3+k]*(1-w)+tr.t[b*3+k]*w;
+    const o=tr.j*6,r=tr.r,t=tr.t;
+    if(r)for(let k=0;k<3;k++)out[o+k]=r[i0+k]*a0+r[ia+k]*a1+r[i2+k]*a2+r[i3+k]*a3;
+    if(t)for(let k=0;k<3;k++)out[o+3+k]=t[i0+k]*a0+t[ia+k]*a1+t[i2+k]*a2+t[i3+k]*a3;
   }
 }
 
 export function createMavkaRig(THREE,opts={}){
   const RS=opts.scale||.15;
   const N=DATA.joints.length,J=DATA.joints;
-  const idx={};J.forEach((j,i)=>{idx[j.n]=i;});
-  const geoms=buildGeoms(THREE),clips=compileClips();
+  const idx=IDX;
+  const geomCache={},geomsFor=s=>geomCache[s]||(geomCache[s]=buildGeoms(THREE,s));
+  const clips=compileClips();
   const glowMat=new THREE.MeshBasicMaterial({vertexColors:true});
   const JQ=J.map(j=>new THREE.Quaternion(j.q[0],j.q[1],j.q[2],j.q[3]));
   const AX=new THREE.Vector3(1,0,0),AY=new THREE.Vector3(0,1,0),AZ=new THREE.Vector3(0,0,1);
   const qx=new THREE.Quaternion(),qy=new THREE.Quaternion(),qz=new THREE.Quaternion(),D2R=Math.PI/180;
+  const RUNW=6.28318/clips.run.dur;        // кутова частота кроку бігу
   const simMask=new Uint8Array(N);
   for(const c of CHAINS)for(const n of c.n)simMask[idx[n]]=1;
   // найбільші бокси — з них герой розсипається на кубики
@@ -101,6 +159,7 @@ export function createMavkaRig(THREE,opts={}){
     .filter(x=>NO_SHATTER.indexOf(J[DATA.parts[x[1]].j].n)<0).sort((a,b)=>b[0]-a[0]).slice(0,56).map(x=>x[1]);
 
   function build(u,parent){
+    const star=clamp(u.star||1,1,3),geoms=geomsFor(star);
     const lit=new THREE.MeshLambertMaterial({vertexColors:true});
     const root=new THREE.Group();root.scale.setScalar(RS);parent.add(root);
     const nodes=[];
@@ -117,9 +176,14 @@ export function createMavkaRig(THREE,opts={}){
       o.position.set(p.c[0],p.c[1],p.c[2]);o.scale.set(p.s[0]*RS,p.s[1]*RS,p.s[2]*RS);
       o.material={color:new THREE.Color(p.col)};nodes[p.j].add(o);return o;
     });
+    // метелики-супутники ★2/★3: кружляють навколо неї, крила махають власною фазою
+    const comp=[];
+    for(let i=0;i<COMPANIONS[star];i++){
+      const g=makeButterfly(i?'#9dffd9':'#5af5c0');parent.add(g);comp.push(g);
+    }
     const groups=CHAINS.map(c=>({ids:c.n.map(n=>idx[n]),f:c.f,kv:c.kv,lim:c.lim,K:c.K,C:c.C,amp:c.amp,ph:c.ph,a:0,va:0,b:0,vb:0}));
-    return {nodes,root,parts,mats:[lit],groups,a:new Float32Array(N*6),b:new Float32Array(N*6),
-      one:null,runW:0,ti:(u.id||0)*.37,tr:0,has:false,lx:0,lz:0,off:(u.id||0)*.61};
+    return {nodes,root,parts,mats:[lit],groups,comp,star,a:new Float32Array(N*6),b:new Float32Array(N*6),
+      one:null,runW:0,lag:0,ti:(u.id||0)*.37,tr:0,has:false,lx:0,lz:0,off:(u.id||0)*.61};
   }
 
   // одноразова анімація поверх спокою/бігу: soft=true не перебиває вже запущену дію
@@ -131,7 +195,7 @@ export function createMavkaRig(THREE,opts={}){
   }
   function reset(u){
     const R=u.rig;if(!R)return;
-    R.one=null;R.runW=0;R.has=false;
+    R.one=null;R.runW=0;R.has=false;R.lag=0;
     for(const g of R.groups){g.a=g.va=g.b=g.vb=0;}
   }
 
@@ -146,19 +210,61 @@ export function createMavkaRig(THREE,opts={}){
 
     R.runW+=((u.moving?1:0)-R.runW)*Math.min(1,dt*9);
     R.ti+=dt;R.tr+=dt*1.15;
-    const A=R.a,B=R.b;
+    const A=R.a,B=R.b,rw=ss(R.runW);
     sample(clips.idle,R.ti,A);
-    if(R.runW>.01){sample(clips.run,R.tr,B);for(let i=0;i<A.length;i++)A[i]+=(B[i]-A[i])*R.runW;}
+    if(rw>.002){sample(clips.run,R.tr,B);for(let i=0;i<A.length;i++)A[i]+=(B[i]-A[i])*rw;}
     const o=R.one;
     if(o){
       o.t+=dt*o.sp;
-      const w=Math.min(Math.min(1,o.t/.1),1-clamp((o.t-(o.c.dur-.15))/.15,0,1));
+      const w=Math.min(ss(o.t/.14),1-ss((o.t-(o.c.dur-.2))/.2));   // м'який вхід і вихід дії
       sample(o.c,o.t,B);
       for(let i=0;i<A.length;i++)A[i]+=(B[i]-A[i])*w;
       if(o.t>=o.c.dur)R.one=null;
     }
+    const amb=t+R.off,still=1-rw;
+
+    /* дихання у спокої: груди піднімаються, голова й руки відповідають із запізненням */
+    const br=Math.sin(amb*1.45),brL=Math.sin(amb*1.45-.55);
+    A[idx.UpperTorso*6]-=1.6*br*still;
+    A[idx.UpperTorso*6+4]+=.05*br*still;
+    A[idx.Head*6]+=1.2*brL*still;
+    A[idx.LUpperArm*6+2]+=1.7*brL*still;
+    A[idx.RUpperArm*6+2]-=1.7*brL*still;
+    /* у спокої вага переходить з ноги на ногу: таз зсувається, корпус хилиться за ним */
+    const wsh=Math.sin(amb*.62);
+    A[idx.Root*6+3]+=.14*wsh*still;
+    A[idx.Root*6+2]-=1.3*wsh*still;
+    A[idx.LowerTorso*6+2]+=.9*wsh*still;
+    A[idx.Head*6+2]+=.6*wsh*still;
+    /* під час ходи центр ваги гуляє над опорною ногою, а на контакті тіло просідає */
+    if(rw>.002){
+      const rp=R.tr*RUNW;
+      A[idx.Root*6+3]+=.2*Math.sin(rp)*rw;
+      A[idx.Root*6+2]-=2.4*Math.sin(rp)*rw;
+      A[idx.Root*6+4]-=.07*Math.abs(Math.cos(rp))*rw;
+      A[idx.UpperTorso*6+2]+=1.2*Math.sin(rp)*rw;
+    }
+    /* корпус запізнюється за поворотом, голова веде погляд першою */
+    R.lag+=(((u.an&&u.an.yawV)||0)-R.lag)*Math.min(1,dt*7);
+    const lg=clamp(R.lag*3.2,-13,13);
+    A[idx.LowerTorso*6+1]-=lg*.55;
+    A[idx.UpperTorso*6+1]-=lg*.3;
+    A[idx.Head*6+1]+=lg*.5;
+    /* розгін і зупинка: тіло хилиться вперед від швидкості й вирівнюється не одразу */
+    A[idx.Root*6]+=clamp(lvz*2.2,-7,7);
+    A[idx.Root*6+2]+=clamp(-lvx*1.6,-5,5);
+    /* смерть: ноги підкошуються, корпус складається вперед, таз осідає */
+    const dk=u.dyingK||0;
+    if(dk>0){
+      const e=ss(dk);
+      A[idx.Root*6+4]-=1.55*e;A[idx.Root*6]+=26*e;
+      A[idx.LUpperLeg*6]-=22*e;A[idx.RUpperLeg*6]-=22*e;
+      A[idx.LLowerLeg*6]+=74*e;A[idx.RLowerLeg*6]+=74*e;
+      A[idx.UpperTorso*6]+=22*e;A[idx.Head*6]+=16*e;
+      A[idx.LUpperArm*6+2]+=26*e;A[idx.RUpperArm*6+2]-=26*e;
+    }
     // постійні рухи: крила метелика, кільце вогників, метелик-супутник
-    const amb=t+R.off,flap=33*Math.sin(amb*6.2832*3)+8;
+    const flap=33*Math.sin(amb*6.2832*3)+8;
     A[idx.LWing*6+1]=flap;A[idx.RWing*6+1]=-flap;
     A[idx.MoteRing*6+1]=amb*22;A[idx.MoteRing*6+4]=.12*Math.sin(amb*1.7);
     A[idx.BFly*6+4]+=.1*Math.sin(amb*2.1);A[idx.BFly*6+3]+=.06*Math.sin(amb*1.3);
@@ -182,6 +288,12 @@ export function createMavkaRig(THREE,opts={}){
         nd.quaternion.copy(JQ[id]).multiply(qx).multiply(qz);
         nd.position.set(J[id].t[0],J[id].t[1],J[id].t[2]);
       }
+    }
+    for(let i=0;i<R.comp.length;i++){
+      const c=R.comp[i],a=amb*1.05+i*3.2,r=.62+.06*Math.sin(amb*1.3+i);
+      c.position.set(Math.cos(a)*r,1.28+.1*Math.sin(amb*2.1+i*2),Math.sin(a)*r);
+      c.rotation.y=-a;
+      flapButterfly(c,amb*30+i*2.1);
     }
   }
 
