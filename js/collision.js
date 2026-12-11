@@ -1,119 +1,117 @@
-// Deterministic ground-plane collision, independent of Three.js.
-// Footprints are derived from visible physical geometry. Weapons can swing outside the body.
-// All distances are world units (one board cell = one unit).
+// Ground navigation uses rotation-invariant circular footprints. One tile is one world unit.
+// Dynamic obstacles are indexed per route search; destination cells are reserved softly.
 export const isMelee=u=>u.T.melee??u.T.rng<2;
-const gap=.055,edge=4,EPS=1e-6;
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const active=u=>u.alive&&!u.banish&&(!u.jump||(u.jy||0)<.45);
-function box(u,x=u.px,z=u.pz,angle=u.face||0){
- const f=u.footprint||{x:.34,z:.34,cx:0,cz:0};
- const s=Math.sin(angle),c=Math.cos(angle);
- return {x:x+c*(f.cx||0)+s*(f.cz||0),z:z-s*(f.cx||0)+c*(f.cz||0),a:[c,-s],b:[s,c],w:f.x+gap/2,h:f.z+gap/2};
+const EPS=1e-6,EDGE=4,GAP=.025;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export const radius=u=>clamp(u.collisionRadius??Math.hypot(u.footprint?.x??.28,u.footprint?.z??.28),.19,.46);
+const centerDist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
+export function overlap(a,b,ax=a.px,az=a.pz,af=0,bx=b.px,bz=b.pz,bf=0){
+ const dx=bx-ax,dz=bz-az,d=Math.hypot(dx,dz),depth=radius(a)+radius(b)+GAP-d;
+ if(depth<=EPS)return null;
+ if(d<EPS){const angle=((a.id||0)*2.399963+(b.id||0)*.618)%6.283;return {depth,nx:Math.cos(angle),nz:Math.sin(angle)};}
+ return {depth,nx:dx/d,nz:dz/d};
 }
-const proj=(b,x,z)=>b.w*Math.abs(x*b.a[0]+z*b.a[1])+b.h*Math.abs(x*b.b[0]+z*b.b[1]);
-export function overlap(a,b,ax=a.px,az=a.pz,af=a.face||0,bx=b.px,bz=b.pz,bf=b.face||0){
- const A=box(a,ax,az,af),B=box(b,bx,bz,bf),dx=B.x-A.x,dz=B.z-A.z;
- let depth=Infinity,nx=0,nz=0;
- for(const [x,z] of [A.a,A.b,B.a,B.b]){
-   const d=dx*x+dz*z,pen=proj(A,x,z)+proj(B,x,z)-Math.abs(d);
-   if(pen<=EPS)return null;
-   if(pen<depth){depth=pen;const sign=d<0?-1:d>0?1:(a.id||0)<(b.id||0)?1:-1;nx=x*sign;nz=z*sign;}
- }
- return {depth,nx,nz};
+export const surfaceDistance=(a,b)=>Math.max(0,centerDist(a,b)-radius(a)-radius(b));
+export const attackReach=u=>isMelee(u)?clamp(u.meleeReach??u.T.rng*.27,.10,.46):u.T.rng;
+export const attackDistance=(u,t)=>isMelee(u)?radius(u)+radius(t)+attackReach(u):Math.max(radius(u)+radius(t)+GAP,u.T.rng);
+export const inRange=(u,t,tolerance=0)=>centerDist(u,t)<=attackDistance(u,t)+tolerance;
+function bounded(u,x,z){const r=radius(u);return [clamp(x,-EDGE+r,EDGE-r),clamp(z,-EDGE+r,EDGE-r)];}
+export function freeAt(u,x,z,units,face=0,ignore=null){
+ return units.every(v=>v===u||v===ignore||!active(v)||!overlap(u,v,x,z));
 }
-export function surfaceDistance(a,b){
- const A=box(a),B=box(b);if(overlap(a,b))return 0;
- // Closest vertex-to-edge distance of the two convex rectangles (not just center projection).
- const vertices=q=>[-1,1].flatMap(i=>[-1,1].map(j=>[q.x+i*q.w*q.a[0]+j*q.h*q.b[0],q.z+i*q.w*q.a[1]+j*q.h*q.b[1]]));
- const point=(x,z,q)=>{const dx=x-q.x,dz=z-q.z;return Math.hypot(Math.max(0,Math.abs(dx*q.a[0]+dz*q.a[1])-q.w),Math.max(0,Math.abs(dx*q.b[0]+dz*q.b[1])-q.h));};
- return Math.min(...vertices(A).map(([x,z])=>point(x,z,B)),...vertices(B).map(([x,z])=>point(x,z,A)))+gap;
+function penalty(u,x,z,units){
+ let p=0;for(const v of units){if(v===u||!active(v))continue;const o=overlap(u,v,x,z);if(o)p+=o.depth*o.depth;}return p;
 }
-export function attackReach(u){return isMelee(u)?(u.meleeReach??Math.max(.18,Math.min(.62,u.T.rng*.34))):u.T.rng;}
-export const inRange=(u,t,tolerance=0)=>isMelee(u)?surfaceDistance(u,t)<=attackReach(u)+tolerance:Math.hypot(u.px-t.px,u.pz-t.pz)<=attackReach(u)+tolerance;
-function bounded(u,x,z,face=u.face||0){
- const b=box(u,x,z,face),ex=proj(b,1,0),ez=proj(b,0,1);
- return [x+clamp(b.x,-edge+ex,edge-ex)-b.x,z+clamp(b.z,-edge+ez,edge-ez)-b.z];
+// Segment-circle distance, no tunneling, and no diagonal corner cutting.
+function segmentClear(u,ax,az,bx,bz,units){
+ const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;
+ for(const v of units){if(v===u||!active(v))continue;const t=l>EPS?clamp(((v.px-ax)*dx+(v.pz-az)*dz)/l,0,1):0,rr=radius(u)+radius(v)+GAP;
+  if((ax+dx*t-v.px)**2+(az+dz*t-v.pz)**2<rr*rr-EPS)return false;
+ }return true;
 }
-export function freeAt(u,x,z,units,face=u.face||0,ignore=null){
- return !units.some(v=>v!==u&&v!==ignore&&active(v)&&overlap(u,v,x,z,face));
-}
-function penalty(u,x,z,units,face){
- let p=0;for(const v of units){if(v===u||!active(v))continue;const o=overlap(u,v,x,z,face);if(o)p+=o.depth*o.depth;}return p;
-}
-// Swept movement: substeps cannot tunnel through bodies, and an existing overlap may only decrease.
-export function move(u,dx,dz,units,face=u.face||0){
- const length=Math.hypot(dx,dz);if(length<EPS)return 0;const n=Math.max(1,Math.ceil(length/.075));let moved=0;
- for(let i=0;i<n;i++){
-   const [x,z]=bounded(u,u.px+dx/n,u.pz+dz/n,face),old=penalty(u,u.px,u.pz,units,face),next=penalty(u,x,z,units,face);
-   if(next>EPS&&next>=old-EPS)break;
-   moved+=Math.hypot(x-u.px,z-u.pz);u.px=x;u.pz=z;
+export function move(u,dx,dz,units){
+ const length=Math.hypot(dx,dz);if(length<EPS)return 0;const n=Math.max(1,Math.ceil(length/.045));let moved=0;
+ for(let i=0;i<n;i++){const [x,z]=bounded(u,u.px+dx/n,u.pz+dz/n);
+  if(!segmentClear(u,u.px,u.pz,x,z,units)){const old=penalty(u,u.px,u.pz,units),next=penalty(u,x,z,units);if(old<EPS||next>=old-EPS)break;}
+  moved+=Math.hypot(x-u.px,z-u.pz);u.px=x;u.pz=z;
  }return moved;
 }
-export function faceToward(u,angle,units){
- const old=u.face||0,delta=Math.atan2(Math.sin(angle-old),Math.cos(angle-old));
- for(const k of [1,.5,.25]){const next=old+delta*k;if(penalty(u,u.px,u.pz,units,next)<=penalty(u,u.px,u.pz,units,old)+EPS){u.face=next;return;}}
+export function faceToward(u,angle){u.face=angle;}
+const STEP=.16,N=51,dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+class Heap{
+ a=[];
+ push(v){const a=this.a;a.push(v);let i=a.length-1;while(i){const p=(i-1)>>1;if(a[p].f<=v.f)break;a[i]=a[p];i=p;}a[i]=v;}
+ pop(){const a=this.a,v=a[0],x=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let k=i*2+1;if(k+1<a.length&&a[k+1].f<a[k].f)k++;if(a[k].f>=x.f)break;a[i]=a[k];i=k;}a[i]=x;}return v;}
 }
-const angles=[0,Math.PI/7,-Math.PI/7,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,2*Math.PI/3,-2*Math.PI/3];
-// Seek the contact ring. Side steps are scored by progress and persistent side preference.
-export function approach(u,t,dt,units){
- const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz);if(d<EPS)return 0;
- const remaining=isMelee(u)?surfaceDistance(u,t)-attackReach(u):d-attackReach(u);
- let base=Math.atan2(dx,dz);
- if(isMelee(u)&&u.route){const q=u.route;if(Math.hypot(q.tx-t.px,q.tz-t.pz)>.45||Math.hypot(q.x-u.px,q.z-u.pz)<.12)u.route=null;else base=Math.atan2(q.x-u.px,q.z-u.pz);}
- if(isMelee(u)&&!u.route&&(u.blockedT||0)>.16){u.route=flank(u,t,units);if(u.route)base=Math.atan2(u.route.x-u.px,u.route.z-u.pz);}
- const step=Math.min(u.route?Infinity:Math.max(0,remaining)+.012,u.T.spd*dt);if(step<=EPS)return 0;
- let best=null,old=penalty(u,u.px,u.pz,units,u.face||0);
- for(const offset of angles){
-   const angle=base+offset,face=u.face||0,[x,z]=bounded(u,u.px+Math.sin(angle)*step,u.pz+Math.cos(angle)*step,face);
-   const p=penalty(u,x,z,units,face);if(p>EPS&&p>=old-EPS)continue;
-   const moved=Math.hypot(x-u.px,z-u.pz);if(moved<step*.15)continue;
-   const goal=u.route||{x:t.px,z:t.pz};const progress=Math.hypot(goal.x-u.px,goal.z-u.pz)-Math.hypot(goal.x-x,goal.z-z),side=u.avoidSide||((u.id||0)%2?1:-1);
-   const score=progress-step*Math.abs(offset)*.12+(offset&&Math.sign(offset)===side?step*.08:0);
-   if(!best||score>best.score)best={x,z,score,offset};
- }
- if(!best){u.route=null;return 0;}
- if(best.offset)u.avoidSide=Math.sign(best.offset);
- return move(u,best.x-u.px,best.z-u.pz,units);
-}
-// Sample a local detour around the target or the nearest blocking unit.
-function flank(u,t,units){
- const base=Math.atan2(u.px-t.px,u.pz-t.pz),side=u.avoidSide||((u.id||0)%2?1:-1);
- let best=null;const candidates=units.filter(v=>v!==u&&active(v)&&Math.hypot(v.px-u.px,v.pz-u.pz)<2.2);
- for(const obstacle of [t,...candidates]){
-  const a=Math.atan2(u.px-obstacle.px,u.pz-obstacle.pz);
-  for(const sign of [side,-side])for(const offset of [.7,1.15,1.6,2.1]){
-   const angle=a+sign*offset,s=Math.sin(angle),c=Math.cos(angle),A=box(u,0,0),B=box(obstacle),radius=proj(A,s,c)+proj(B,s,c)+.17;
-   const [x,z]=bounded(u,B.x+s*radius-A.x,B.z+c*radius-A.z);
-   if(!freeAt(u,x,z,units)||Math.hypot(x-u.px,z-u.pz)<.22)continue;
-   const dx=x-u.px,dz=z-u.pz;let clear=true;
-   for(const k of [.25,.5,.75])if(!freeAt(u,u.px+dx*k,u.pz+dz*k,units)){clear=false;break;}
-   if(!clear)continue;
-   const score=Math.hypot(x-t.px,z-t.pz)+.35*Math.hypot(dx,dz)+(sign===side?0:.1);
-   if(!best||score<best.score)best={x,z,tx:t.px,tz:t.pz,score};
-  }
- }return best;
-}
-export function separate(units,passes=8){
- const live=units.filter(active);
- for(let pass=0;pass<passes;pass++){
-   let changed=false;
-   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
-     const a=live[i],b=live[j],o=overlap(a,b);if(!o||o.depth<.001)continue;
-     changed=true;const wa=a.rooted||a.stun>0?.08:a.wind?.18:1,wb=b.rooted||b.stun>0?.08:b.wind?.18:1,den=wa+wb;
-     const push=o.depth+.002;
-     [a.px,a.pz]=bounded(a,a.px-o.nx*push*wa/den,a.pz-o.nz*push*wa/den);
-     [b.px,b.pz]=bounded(b,b.px+o.nx*push*wb/den,b.pz+o.nz*push*wb/den);
+// Multi-goal A*: search actual attack positions of every available enemy. Local grid is
+// anchored at the moving unit; target cells are never entered. Reuse path until invalidated.
+export function planRoute(u,targets,units){
+ const list=targets.filter(t=>t&&t.alive&&!t.banish);if(!list.length)return null;
+ const sx=u.px,sz=u.pz,r=radius(u),obstacles=units.filter(v=>v!==u&&active(v));
+ const distances=list.map(t=>attackDistance(u,t));
+ const point=(i,j)=>[sx+i*STEP,sz+j*STEP],key=(i,j)=>(i+N)* (N*2+1)+j+N;
+ const within=(x,z)=>Math.abs(x)<=EDGE-r+EPS&&Math.abs(z)<=EDGE-r+EPS;
+ const h=(x,z)=>{let d=Infinity;for(let i=0;i<list.length;i++)d=Math.min(d,Math.max(0,Math.hypot(x-list[i].px,z-list[i].pz)-distances[i]));return d;};
+ const goal=(x,z)=>{let best=null,score=Infinity;for(let i=0;i<list.length;i++){const t=list[i],d=Math.hypot(x-t.px,z-t.pz);if(d>distances[i]-.006)continue;
+  const s=d+(t===u.target?-.08:0);if(s<score){score=s;best=t;}}return best;};
+ const direct=list.map(t=>{const dx=t.px-sx,dz=t.pz-sz,d=Math.hypot(dx,dz)||1,rr=attackDistance(u,t)-.025;return {t,d,x:t.px-dx/d*rr,z:t.pz-dz/d*rr};}).sort((a,b)=>a.d-b.d);
+ for(const q of direct){if(q.d<=attackDistance(u,q.t))return {target:q.t,points:[],tx:q.t.px,tz:q.t.pz};if(within(q.x,q.z)&&segmentClear(u,sx,sz,q.x,q.z,obstacles))return {target:q.t,points:[{x:q.x,z:q.z}],tx:q.t.px,tz:q.t.pz};}
+ const open=new Heap(),seen=new Map(),start={i:0,j:0,g:0,f:h(sx,sz),prev:null};open.push(start);seen.set(key(0,0),0);
+ let count=0;
+ while(open.a.length&&count++<2600){
+   const cur=open.pop();if(cur.g>seen.get(key(cur.i,cur.j))+EPS)continue;
+   const [x,z]=point(cur.i,cur.j),t=goal(x,z);
+   if(t&&cur.prev){const raw=[];let p=cur;while(p.prev){const [x,z]=point(p.i,p.j);raw.push({x,z});p=p.prev;}raw.reverse();
+    const points=[];let ax=sx,az=sz;for(let i=0;i<raw.length;){let j=raw.length-1;while(j>i&&!segmentClear(u,ax,az,raw[j].x,raw[j].z,obstacles))j--;const p=raw[j];points.push(p);ax=p.x;az=p.z;i=j+1;}
+    return {target:t,points,tx:t.px,tz:t.pz};
    }
-   if(!changed)break;
+   for(const [di,dj] of dirs){const i=cur.i+di,j=cur.j+dj,id=key(i,j),[nx,nz]=point(i,j);if(Math.abs(i)>N||Math.abs(j)>N||!within(nx,nz))continue;
+    const g=cur.g+STEP*Math.hypot(di,dj);if(g>=(seen.get(id)??Infinity)-EPS)continue;
+    if(!segmentClear(u,x,z,nx,nz,obstacles))continue;
+    seen.set(id,g);open.push({i,j,g,f:g+h(nx,nz),prev:cur});
+   }
+ }return null;
+}
+export function chooseTarget(u,enemies,units,dt){
+ u.replan=Math.max(0,(u.replan||0)-dt);
+ const valid=t=>t&&t.alive&&!t.banish;
+ if(valid(u.target)&&inRange(u,u.target)){u.route=null;u.blockedT=0;return u.target;}
+ const close=enemies.filter(t=>inRange(u,t)).sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0];if(close){u.route=null;u.target=close;u.blockedT=0;return close;}
+ if(u.route&&(!valid(u.route.target)||Math.hypot(u.route.target.px-u.route.tx,u.route.target.pz-u.route.tz)>.28||!u.route.points.length))u.route=null;
+ if(!u.route&&u.replan<=0){const plan=planRoute(u,enemies,units);u.replan=.30+((u.id||0)%7)*.035;if(plan){u.route=plan;u.target=plan.target;u.blockedT=0;}else{u.target=enemies.sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0]||null;}}
+ if(!valid(u.target))u.target=enemies.sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0]||null;
+ return u.target;
+}
+export function approach(u,t,dt,units){
+ if(inRange(u,t))return 0;
+ let goal=u.route?.points[0];
+ if(goal&&Math.hypot(goal.x-u.px,goal.z-u.pz)<.035){u.route.points.shift();goal=u.route.points[0];}
+ if(!goal){const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||1,rr=attackDistance(u,t)-.018;goal={x:t.px-dx/d*rr,z:t.pz-dz/d*rr};}
+ const dx=goal.x-u.px,dz=goal.z-u.pz,d=Math.hypot(dx,dz);if(d<EPS)return 0;
+ const step=Math.min(d,u.T.spd*dt),mx=dx/d*step,mz=dz/d*step;
+ const oldX=u.px,oldZ=u.pz;let moved=move(u,mx,mz,units);
+ if(moved<step*.30){
+  // Move around a transient blocker instead of endlessly pushing into it.
+  for(const a of [Math.PI/5,-Math.PI/5,Math.PI/3,-Math.PI/3]){const c=Math.cos(a),s=Math.sin(a),x=mx*c+mz*s,z=mz*c-mx*s;if(segmentClear(u,u.px,u.pz,u.px+x,u.pz+z,units)){moved+=move(u,x,z,units);break;}}
+ }
+ const progress=d-Math.hypot(goal.x-u.px,goal.z-u.pz);u.blockedT=progress<step*.18?(u.blockedT||0)+dt:0;
+ if(u.blockedT>.22){u.route=null;u.replan=0;u.blockedT=0;}
+ if(moved>EPS)u.face=Math.atan2(u.px-oldX,u.pz-oldZ);
+ return moved;
+}
+export function separate(units,passes=6){
+ const live=units.filter(active);for(let pass=0;pass<passes;pass++){let changed=false;
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){const a=live[i],b=live[j],o=overlap(a,b);if(!o||o.depth<.001)continue;changed=true;
+   const wa=a.rooted||a.stun>0?.15:a.wind?.35:1,wb=b.rooted||b.stun>0?.15:b.wind?.35:1,k=(o.depth+.002)/(wa+wb);
+   [a.px,a.pz]=bounded(a,a.px-o.nx*k*wa,a.pz-o.nz*k*wa);[b.px,b.pz]=bounded(b,b.px+o.nx*k*wb,b.pz+o.nz*k*wb);
+  }if(!changed)break;
  }
 }
 export function landing(u,t,units,preferredAngle){
  const start=preferredAngle??Math.atan2(t.px-u.px,t.pz-u.pz);
- // Search behind target first, then other sides, at progressively larger distances.
  for(const extra of [.015,.12,.25,.5,.8,1.1])for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,2.2,-2.2,Math.PI]){
-   const a=start+offset,s=Math.sin(a),c=Math.cos(a),face=Math.atan2(-s,-c);
-   const A=box(u,0,0,face),B=box(t),distance=proj(A,s,c)+proj(B,s,c)+extra;
-   const [x,z]=bounded(u,B.x+s*distance-A.x,B.z+c*distance-A.z,face);
-   if(freeAt(u,x,z,units,face))return {x,z,face};
+   const a=start+offset,s=Math.sin(a),c=Math.cos(a),d=radius(u)+radius(t)+GAP+extra,[x,z]=bounded(u,t.px+s*d,t.pz+c*d);
+   if(freeAt(u,x,z,units))return {x,z,face:Math.atan2(t.px-x,t.pz-z)};
  }return null;
 }

@@ -31,7 +31,7 @@ export function forgeRig(u){
  const baked=asset.metrics?.[u.star];
  const envelope=baked?new THREE.Box3(new THREE.Vector3().fromArray(baked.min),new THREE.Vector3().fromArray(baked.max)):idleBounds;
  const size=envelope.getSize(new THREE.Vector3()),center=envelope.getCenter(new THREE.Vector3()),rank=1+.035*(u.star-1);
- const scale=Math.min(1.34*rank/Math.max(.1,size.y),.94/Math.max(.1,Math.hypot(size.x,size.z)));
+ const scale=Math.min(1.34*rank/Math.max(.1,size.y),.88/Math.max(.1,Math.hypot(size.x,size.z)));
  root.scale.setScalar(scale);root.position.set(-center.x*scale,-(baked?.ground??idleBounds.min.y)*scale,-center.z*scale);
  const height=size.y*scale;
  const physical=physicalBounds.isEmpty()?idleBounds:physicalBounds,cs=physical.getSize(new THREE.Vector3()),cc=physical.getCenter(new THREE.Vector3());
@@ -49,5 +49,5 @@ export function forgeRig(u){
  function reset(){clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
  function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4});}}
  function dispose(){for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
- return {root,update,reset,shatter,dispose,height,footprint,reach,attackHit,get attackDuration(){return durations.attack}};
+ return {root,update,reset,shatter,dispose,height,footprint,radius:Math.min(.46,Math.hypot(size.x,size.z)*scale/2),reach,attackHit,get attackDuration(){return durations.attack}};
 }

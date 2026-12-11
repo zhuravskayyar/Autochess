@@ -179,3 +179,9 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 - Captures compatible particle descriptors, not native WebGL overlays, and does not implement pending gameplay abilities/passives; rank-three duck uses the girl form until transformation gameplay is integrated. Rendering pipeline must pass deployment before considering the sync live.
 
 - Second pass: calculate per-rank idle/walk envelopes and attack contact frames during export; use source revision in asset URLs, prefetch opponent motion during preparation, cache joint matrices, and skip repeat scheduled publication when the latest Forge SHA is already live. Hourly check plus manual and push deployment. All 63 studio rank models must satisfy 0.94-cell envelope before publishing.
+
+
+## 2026-12-11 — ChatGPT: Navigation rewrite and unrestricted cell placement
+
+- Replaced rotation-sensitive oriented collision with bounded circular footprints and segment-swept collision. Multi-goal A* plans to reachable attack positions instead of enemy centers; stable routes, periodic replanning, alternative reachable targets and local avoidance. Units face movement while walking and target while striking. Removed model-size-dependent placement rejection; one hero always owns exactly one board cell. Enemy formation uses vacant cells. Idle/walk model envelope tightened to 0.88 tile diameter.
+- Deterministic simulations: four attackers reached one target; blocked fighter navigated around friendly line; eight attackers reached two targets without significant overlap. Real browser performance still to be verified.
