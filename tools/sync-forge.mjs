@@ -14,6 +14,7 @@ const server=http.createServer(async(req,res)=>{
   if(!file.startsWith(root+path.sep))throw Error('path');
   let body=await fs.readFile(file);
   if(pathname==='/'||pathname.endsWith('.html')){body=Buffer.from(body.toString('utf8').replace('document.head.appendChild(script);','/* optional Three renderer omitted by offline export */'));}
+  if(pathname.endsWith('/studio-ui.js'))body=Buffer.from(body.toString('utf8').replace('window.magpieNativeDraw=magpieNativeDraw;','window.__gameMagpieArt=magpieArt;window.magpieNativeDraw=magpieNativeDraw;'));
   res.setHeader('content-type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'application/octet-stream');res.end(body);
  }catch(e){res.statusCode=404;res.end();}
 });
@@ -55,7 +56,7 @@ try{
        // The current game does not implement the rank-three duck transformation state.
        if(hero==='duckhealer'&&rank===3){viewer._duckRound={girl:true,transforming:false};viewer.star=3;}
        const duration=clipDuration();if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(hero+' invalid duration '+c+' '+duration);
-       const n=Math.max(2,Math.ceil(duration*15)+1),values=[],vfx=[];
+       const n=Math.max(2,Math.ceil(duration*15)+1),values=[],art=[];let reference=0;
        for(let i=0;i<n;i++){
          const t=duration*i/(n-1);clock=t;forgeSamplePose(t,duration,false);
          const matrices=names.map(name=>viewer.W[viewer.jidx[name]]);
@@ -64,13 +65,53 @@ try{
          // Gameplay owns locomotion. Retain the local pose, not preview movement across the stage.
          const dx=c==='idle'?0:root[12]-anchor[0],dz=c==='idle'?0:root[14]-anchor[1];
          for(const m of matrices)for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(j===9)v-=dx;if(j===11)v-=dz;values.push(quant(v,j));}
-         if(c==='attack'||c==='cast'||c==='hit'){
-           // Capture compatible particle descriptors only. Native studio overlay/shader art is not baked.
+         if(['attack','cast','hit','idle','walk','stun','victory'].includes(c)){
            particles=[];flash=0;
-           try{effects(0);const ps=particles.filter(p=>Array.isArray(p.p)&&p.p.every(Number.isFinite)&&typeof p.col==='string'&&Number.isFinite(p.s)&&p.s>0);const stride=Math.max(1,Math.ceil(ps.length/48));vfx.push(ps.filter((_,k)=>k%stride===0).slice(0,48).map(p=>({p:[p.p[0]-dx,p.p[1],p.p[2]-dz],s:p.s,col:p.col,scale:p.scale||[p.s,p.s,p.s],rot:p.rot||null})));}catch{vfx.push([]);}
+           try{
+            training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
+            reference=Number(trainingDistance())||reference||3.6;
+            effects(0);
+            let cmd=[];
+            if(hero==='greywolf'&&window.greyWolfQA)cmd.push(...window.greyWolfQA.fxCommands());
+            else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
+            else if(hero==='magpie'&&window.__gameMagpieArt)cmd.push(...window.__gameMagpieArt(t));
+            else for(const p of particles){
+             if(p.forgeSolid||!Array.isArray(p.p)||!p.p.every(Number.isFinite))continue;
+             if(p.art&&typeof p.art==='object'){
+              const d=p.art,a=Math.max(.06,Math.min(1,p.em||.5)),col=d.col||(d.mode==='heal'?'#50f7ab':p.col||'#ffc95f'),pos=p.p,r=d.r||.25;
+              if(['seal','ripple','ring','dome'].includes(d.kind))cmd.push({kind:'ring',p:pos,r,w:.055,col,a});
+              else if(d.kind==='column')cmd.push({kind:'ribbon',pts:[pos,[pos[0],pos[1]+r*2.7,pos[2]]],w:r*.35,col,a:a*.7});
+              else if(d.kind==='stream'&&d.src&&d.dst)cmd.push({kind:'ribbon',pts:[d.src,d.dst],w:.065,col,a});
+              else if(d.kind==='cross')cmd.push({kind:'ribbon',pts:[[pos[0]-r,pos[1],pos[2]],[pos[0]+r,pos[1],pos[2]]],w:.075,col,a},{kind:'ribbon',pts:[[pos[0],pos[1]-r,pos[2]],[pos[0],pos[1]+r,pos[2]]],w:.075,col,a});
+              else if(d.kind==='burst')cmd.push({kind:'ring',p:pos,r,w:.07,col,a},{kind:'glow',p:pos,r:r*.45,col,a});
+              else if(d.pts?.length>1)cmd.push({kind:'ribbon',pts:d.pts,w:d.w||.08,col,a});
+              else cmd.push({kind:'glow',p:pos,r:Math.max(.06,r),col,a});
+             }else window.forgeSmoothQA?.convert(p,cmd);
+            }
+            const n3=x=>Math.round(x*1000)/1000,pt=p=>p&&p.length>=3&&p.every(Number.isFinite)?[n3(p[0]-dx),n3(p[1]),n3(p[2]-dz)]:null;
+            const valid=[];
+            for(const o of cmd){
+             const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
+             if((o.kind==='ribbon'||o.kind==='beam')&&(o.pts||o.edges)){
+              const src=o.pts||o.edges.map(e=>Array.isArray(e[0])?e[0].map((x,i)=>(x+e[1][i])*.5):e);
+              const pts=src.map(pt).filter(Boolean);if(pts.length<2)continue;
+              const stride=Math.max(1,Math.ceil(pts.length/24)),small=pts.filter((_,i)=>i%stride===0||i===pts.length-1);
+              valid.push([1,col,a,smoke,n3(Math.max(.008,o.w||.065)),small]);
+              if(o.core)valid.push([1,o.core,a,smoke,n3(Math.max(.004,(o.w||.065)*.28)),small]);
+             }else{const p=pt(o.p);if(!p)continue;
+              if(o.kind==='ring'||o.kind==='rune')valid.push([2,col,a,smoke,n3(o.r||.3),n3(o.w||.025),p]);
+              else if(o.kind==='ground')valid.push([3,col,a,smoke,n3(o.rx||.1),n3(o.rz||.1),p]);
+              else if(o.kind==='glow')valid.push([0,col,a,smoke,n3(o.r||.04),p]);
+             }
+            }
+            const major=valid.filter(o=>o[0]!==0),minor=valid.filter(o=>o[0]===0),budget=c==='idle'||c==='walk'?24:112;
+            const take=(arr,n)=>n<=0?[]:arr.length<=n?arr:Array.from({length:n},(_,i)=>arr[Math.floor(i*arr.length/n)]);
+            const big=take(major,Math.min(80,budget));art.push(big.concat(take(minor,budget-big.length)));
+           }catch(e){art.push([]);}
+           finally{training.enabled=false;training.cache='';}
          }
        }
-       const key=c==='attack'?c+variant:c;records[key]={duration,n,frames:pack(values),vfx};
+       const key=c==='attack'?c+variant:c;records[key]={duration,n,frames:pack(values),art,reference};
        if(c==='idle')idle[rank]={duration,n:1,frames:pack(values.slice(0,names.length*12))};
      }
    }
@@ -97,8 +138,8 @@ try{
   }
   bounds(tracks.idle,0,firstMin,firstMax);
   for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max);}
-  const dims=max.map((v,i)=>v-min[i]),scale=Math.min(1.34*(1+.035*(rank-1))/Math.max(.1,dims[1]),.94/Math.max(.1,Math.hypot(dims[0],dims[2])));
-  if(!Number.isFinite(scale)||scale<=0||Math.hypot(dims[0],dims[2])*scale>.940001)throw Error('Cell fit failed '+rank);
+  const dims=max.map((v,i)=>v-min[i]),scale=Math.min(1.34*(1+.035*(rank-1))/Math.max(.1,dims[1]),.88/Math.max(.1,Math.hypot(dims[0],dims[2])));
+  if(!Number.isFinite(scale)||scale<=0||Math.hypot(dims[0],dims[2])*scale>.880001)throw Error('Cell fit failed '+rank);
   let peak=-Infinity,attackHit=.42;const t=tracks.attack1;
   for(let i=0;i<t.n;i++){const fraction=i/(t.n-1);if(fraction<.16||fraction>.74)continue;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];bounds(t,i,lo,hi);if(hi[2]>peak){peak=hi[2];attackHit=fraction;}}
   if(!Number.isFinite(peak))peak=firstMax[2];
@@ -111,7 +152,7 @@ try{
   const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank)]));
   await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
-  console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints');
+  const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
  await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');

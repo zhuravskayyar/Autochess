@@ -14,7 +14,7 @@ export function bakedCharacter(asset){
  const sample=({star,clip,time,loop=false,attackVariant=0})=>{
   const r=record(star,clip,attackVariant),a=decode(r),span=names.length*12,t=loop?((time%r.duration)+r.duration)%r.duration:Math.max(0,Math.min(time,r.duration)),phase=t/r.duration*(r.n-1),lo=Math.floor(phase),hi=Math.min(r.n-1,lo+1),k=phase-lo;
   const joints=names.map((name,i)=>{const v=[];for(let j=0;j<12;j++){const x=a[lo*span+i*12+j],y=a[hi*span+i*12+j];v.push((x+(y-x)*k)/(j<9?8192:512));}return {name,matrix:[v[0],v[1],v[2],0,v[3],v[4],v[5],0,v[6],v[7],v[8],0,v[9],v[10],v[11],1]};});
-  return {joints,particles:r.vfx?.[Math.min(r.n-1,Math.round(phase))]||[],events:[]};
+  const index=Math.min(r.n-1,Math.round(phase));return {joints,particles:r.vfx?.[index]||[],art:r.art?.[index]||[],reference:r.reference||0,events:[]};
  };
  return {clips,parts,duration,sample};
 }

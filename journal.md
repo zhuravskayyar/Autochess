@@ -185,3 +185,8 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 
 - Replaced rotation-sensitive oriented collision with bounded circular footprints and segment-swept collision. Multi-goal A* plans to reachable attack positions instead of enemy centers; stable routes, periodic replanning, alternative reachable targets and local avoidance. Units face movement while walking and target while striking. Removed model-size-dependent placement rejection; one hero always owns exactly one board cell. Enemy formation uses vacant cells. Idle/walk model envelope tightened to 0.88 tile diameter.
 - Deterministic simulations: four attackers reached one target; blocked fighter navigated around friendly line; eight attackers reached two targets without significant overlap. Real browser performance still to be verified.
+
+
+## 2026-12-11 — ChatGPT: Native smooth Forge VFX
+
+Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mavka and Magpie native sources. Activate reference contacts during VFX capture only; exclude training dummies. Directed effects adapt to target distance. Native shader overlays requiring special geometry are approximated as smooth primitives. Two capped draw calls per hero with shared materials. No claim of identical native overlays or all gameplay effects. Tightened exporter cell-fit validation to 0.88.
