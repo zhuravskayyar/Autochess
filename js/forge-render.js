@@ -19,6 +19,7 @@ export function forgeRig(u){
  const batches=[];for(const [em,parts] of groups){const mat=u.summonType?spectralMaterial(material(em),u.summonType):material(em);if(u.summonType)ghostMaterials.push(mat);const mesh=new THREE.InstancedMesh(cube,mat,parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;root.add(mesh);const transforms=parts.map((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(new THREE.Color(SUMMON_PALETTE[u.summonType].base),.58);mesh.setColorAt(i,color);return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms});}
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  const smooth=asset.live&&!u.preview?smoothFX(root,u):null;
+ let castLayer=null,castClock=-1,castTarget=null;
  let clip='idle',clock=0,acc=0,variant=0,prevAtk=0,prevCast=0,death=false;
  const durations=Object.fromEntries(rt.clips.map(c=>[c,rt.duration(c,u.star)]));
  let motionReady=!!asset.motion;
@@ -29,7 +30,8 @@ export function forgeRig(u){
  const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
  function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});for(const j of s.joints)world.get(j.name)?.fromArray(j.matrix);
   for(const {mesh,parts,transforms} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}tmp.multiplyMatrices(j,transforms[i]);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
-  if(smooth)smooth.update(showFx&&!(u.key==='goats'&&clip==='cast')?s.art:[],s.reference,clip);
+  if(smooth)smooth.update(showFx&&clip!=='cast'?s.art:[],s.reference,clip);
+  if(smooth&&showFx&&castClock>=0&&castClock<durations.cast){castLayer??=smoothFX(root,u);const cs=clip==='cast'&&Math.abs(clock-castClock)<.001?s:rt.sample({star:u.star,clip:'cast',time:castClock,training:false});castLayer.update(cs.art,cs.reference,'cast',castTarget);}else castLayer?.update([],0,'cast');
   const particles=showFx&&!s.art?.length&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);
@@ -52,11 +54,11 @@ export function forgeRig(u){
  let previousStatus=null;const tint=new THREE.Color();
  function updateTint(){const kind=u.statusVisual||'';if(kind===previousStatus)return;previousStatus=kind;for(const {mesh,parts} of batches){parts.forEach((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(tint.set(SUMMON_PALETTE[u.summonType].base),ghost?.78:.58);if(kind&&STATUS_COLORS[kind])color.lerp(tint.set(STATUS_COLORS[kind]),kind==='poison'?.66:.43);mesh.setColorAt(i,color);});if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}}
  function update(dt){updateTint();refreshDurations();if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
-   if(cast>prevCast+.2){set('cast');clock=0;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.hurt>.8&&clip!=='attack'&&clip!=='cast'&&u.stun<=0){set('hit');clock=0;u.hurt=.5;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
+   if(cast>prevCast+.2){set('cast');clock=0;castClock=0;castTarget=u.fxTarget||u.target;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.hurt>.8&&clip!=='attack'&&clip!=='cast'&&u.stun<=0){set('hit');clock=0;u.hurt=.5;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
    u.hurt=Math.max(0,(u.hurt||0)-dt*4);prevAtk=atk;prevCast=cast;clock+=dt*(clip==='attack'?Math.max(1,u.T.as*(durations.attack||1)):1);u.atkT=Math.max(0,atk-dt*3.4);u.castT=Math.max(0,cast-dt*1.5);
-  }acc+=dt;const hz=u.preview?10:clip==='idle'?15:24;if(acc<1/hz)return;acc%=1/hz;sample();}
- function reset(){clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
+  }if(castClock>=0){castClock+=dt;if(!u.alive||castClock>=durations.cast){castClock=-1;castTarget=null;}}acc+=dt;const hz=u.preview?10:clip==='idle'?15:24;if(acc<1/hz)return;acc%=1/hz;sample();}
+ function reset(){castClock=-1;castTarget=null;clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
  function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4,voxel:true});}}
- function dispose(){smooth?.dispose();for(const m of ghostMaterials)m.dispose();for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
+ function dispose(){smooth?.dispose();castLayer?.dispose();for(const m of ghostMaterials)m.dispose();for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
  return {root,update,reset,shatter,dispose,height,footprint,radius:Math.min(.46,Math.hypot(size.x,size.z)*scale/2),reach,attackHit,get attackDuration(){return durations.attack}};
 }

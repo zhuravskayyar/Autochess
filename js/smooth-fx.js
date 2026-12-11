@@ -1,7 +1,7 @@
 // Camera-facing soft glows, ribbons and ground rings in two bounded draw calls.
 import * as THREE from 'three';
 import {camera} from './scene.js';
-const CAP=12288;
+const CAP=18432;
 const color=new THREE.Color(),view=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),v0=new THREE.Vector3(),v1=new THREE.Vector3(),side=new THREE.Vector3(),mid=new THREE.Vector3(),look=new THREE.Vector3(),q=new THREE.Quaternion(),ux=new THREE.Vector3(1,0,0),uz=new THREE.Vector3(0,0,1);
 const make=smoke=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,blending:smoke?THREE.NormalBlending:THREE.AdditiveBlending,toneMapped:false,
  vertexShader:'attribute vec4 rgba;attribute vec3 shape;varying vec4 vColor;varying vec3 vShape;void main(){vColor=rgba;vShape=shape;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
@@ -15,11 +15,11 @@ function batch(smoke){
 }
 export function smoothFX(root,u){
  const bs=[batch(0),batch(1)];for(const b of bs)root.add(b.mesh);
- function update(commands,reference,clip){
+ function update(commands,reference,clip,explicitTarget=null){
   for(const b of bs)b.n=0;
   if(!commands?.length){for(const b of bs)b.mesh.visible=false;return;}
   root.updateWorldMatrix(true,false);root.getWorldQuaternion(q).invert();camera.getWorldPosition(view);root.worldToLocal(view);right.set(1,0,0).applyQuaternion(camera.quaternion).applyQuaternion(q);up.set(0,1,0).applyQuaternion(camera.quaternion).applyQuaternion(q);
-  const target=u.fxTarget||u.target,scale=root.scale.x||1,dist=target?Math.hypot(target.px-u.px,target.pz-u.pz):0;
+  const target=explicitTarget||u.fxTarget||u.target,scale=root.scale.x||1,dist=target?Math.hypot(target.px-u.px,target.pz-u.pz):0;
   const ranged=!(u.T.melee??u.T.rng<2),directed=target&&(ranged||clip==='cast'&&['fox','crayfish','hare','mouse','ramrider','bull','vovkulaka','greywolf'].includes(u.key))&&reference>.5;
   const point=p=>{let z=p[2];if(directed){const start=Math.min(reference*.45,.45/scale),dest=Math.max(start+.01,dist/scale-root.position.z/scale);if(z>start)z=start+(z-start)*(dest-start)/Math.max(.1,reference-start);}return [p[0],p[1],z];};
   function vertex(b,p,a,s,t,k){if(b.n>=CAP)return;let i=b.n++;b.pos.set(p,i*3);b.rgba.set([color.r,color.g,color.b,a],i*4);b.uv.set([s,t,k],i*3);}

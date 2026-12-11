@@ -198,3 +198,7 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 ## 2026-12-12 — ChatGPT: spectral summon standard
 - Added violet Fox illusion and white-blue goat spirit shaders; Fox illusion HP and ATK are 50% of source.
 - Browser visual QA remains outstanding.
+
+## 2026-12-12 — ChatGPT: Forge VFX capture and playback
+- Export uses studio effect sampling, merges native smooth commands, increases sampling and command budget, reports per-clip coverage and capture errors in catalog.
+- Cast VFX uses independent playback so basic attacks do not interrupt it. Removed suppression of goat cast art. Native overlay-only VFX and missing combat handlers remain outstanding; browser visual QA not yet run.

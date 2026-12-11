@@ -44,7 +44,7 @@ try{
    const model=JSON.parse(JSON.stringify(MODELS[hero]));const meta={};for(const k of ['name','no','price','role','class','origin','hp','atk','range','as','move','mana','colors','q','qt','p','pt','e2','e3','notes'])meta[k]=info[hero][k];
    if(!Array.isArray(meta.hp)||!Array.isArray(meta.atk)||!Number.isFinite(meta.price)||!Number.isFinite(meta.range)||!Number.isFinite(meta.as)||!Number.isFinite(meta.move)||!Number.isFinite(meta.mana)||!Array.isArray(meta.colors)||typeof meta.class!=='string')throw Error('Bad stats '+hero);
    const names=model.joints.map(j=>j.n),slots=[0,1,2,4,5,6,8,9,10,12,13,14],ranks={},idle={};
-   const clips=['idle','walk','attack','cast','hit','stun','knock','jump','victory','death'];
+   const clips=['idle','walk','attack','cast','hit','stun','knock','jump','victory','death'];const fxErrors=[];
    const quant=(x,i)=>Math.round(Math.max(-32767,Math.min(32767,x*(i<9?8192:512))));
    function pack(values){const bytes=new Uint8Array(new Int16Array(values).buffer);let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
    for(let rank=1;rank<=3;rank++){
@@ -56,7 +56,7 @@ try{
        // The current game does not implement the rank-three duck transformation state.
        if(hero==='duckhealer'&&rank===3){viewer._duckRound={girl:true,transforming:false};viewer.star=3;}
        const duration=clipDuration();if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(hero+' invalid duration '+c+' '+duration);
-       const n=Math.max(2,Math.ceil(duration*15)+1),values=[],art=[];let reference=0;
+       const n=Math.max(2,Math.ceil(duration*20)+1),values=[],art=[];let reference=0;
        for(let i=0;i<n;i++){
          const t=duration*i/(n-1);clock=t;forgeSamplePose(t,duration,false);
          const matrices=names.map(name=>viewer.W[viewer.jidx[name]]);
@@ -65,12 +65,12 @@ try{
          // Gameplay owns locomotion. Retain the local pose, not preview movement across the stage.
          const dx=c==='idle'?0:root[12]-anchor[0],dz=c==='idle'?0:root[14]-anchor[1];
          for(const m of matrices)for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(j===9)v-=dx;if(j===11)v-=dz;values.push(quant(v,j));}
-         if(['attack','cast','hit','idle','walk','stun','victory'].includes(c)){
+         if(c!=='death'){
            particles=[];flash=0;
            try{
             training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
             reference=Number(trainingDistance())||reference||3.6;
-            effects(0);
+            forgeSampleEffects(0,t,duration,false);
             let cmd=[];
             if(hero==='greywolf'&&window.greyWolfQA)cmd.push(...window.greyWolfQA.fxCommands());
             else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
@@ -88,6 +88,10 @@ try{
               else cmd.push({kind:'glow',p:pos,r:Math.max(.06,r),col,a});
              }else window.forgeSmoothQA?.convert(p,cmd);
             }
+            // Merge actual studio smooth commands with explicit art descriptors.
+            if(!['greywolf','mavka','magpie'].includes(hero)&&window.forgeSmoothQA){
+             window.forgeSmoothQA.capture();cmd.push(...window.forgeSmoothQA.commands());
+            }
             const n3=x=>Math.round(x*1000)/1000,pt=p=>p&&p.length>=3&&p.every(Number.isFinite)?[n3(p[0]-dx),n3(p[1]),n3(p[2]-dz)]:null;
             const valid=[];
             for(const o of cmd){
@@ -95,7 +99,7 @@ try{
              if((o.kind==='ribbon'||o.kind==='beam')&&(o.pts||o.edges)){
               const src=o.pts||o.edges.map(e=>Array.isArray(e[0])?e[0].map((x,i)=>(x+e[1][i])*.5):e);
               const pts=src.map(pt).filter(Boolean);if(pts.length<2)continue;
-              const stride=Math.max(1,Math.ceil(pts.length/24)),small=pts.filter((_,i)=>i%stride===0||i===pts.length-1);
+              const stride=Math.max(1,Math.ceil(pts.length/48)),small=pts.filter((_,i)=>i%stride===0||i===pts.length-1);
               valid.push([1,col,a,smoke,n3(Math.max(.008,o.w||.065)),small]);
               if(o.core)valid.push([1,o.core,a,smoke,n3(Math.max(.004,(o.w||.065)*.28)),small]);
              }else{const p=pt(o.p);if(!p)continue;
@@ -104,10 +108,11 @@ try{
               else if(o.kind==='glow')valid.push([0,col,a,smoke,n3(o.r||.04),p]);
              }
             }
-            const major=valid.filter(o=>o[0]!==0),minor=valid.filter(o=>o[0]===0),budget=c==='idle'||c==='walk'?24:112;
+            const unique=Array.from(new Map(valid.map(o=>[JSON.stringify(o),o])).values());
+            const major=unique.filter(o=>o[0]!==0),minor=unique.filter(o=>o[0]===0),budget=c==='idle'||c==='walk'?32:192;
             const take=(arr,n)=>n<=0?[]:arr.length<=n?arr:Array.from({length:n},(_,i)=>arr[Math.floor(i*arr.length/n)]);
-            const big=take(major,Math.min(80,budget));art.push(big.concat(take(minor,budget-big.length)));
-           }catch(e){art.push([]);}
+            const big=take(major,Math.min(144,budget));art.push(big.concat(take(minor,budget-big.length)));
+           }catch(e){fxErrors.push({rank,clip:c,variant,frame:i,error:String(e)});art.push([]);}
            finally{training.enabled=false;training.cache='';}
          }
        }
@@ -115,7 +120,7 @@ try{
        if(c==='idle')idle[rank]={duration,n:1,frames:pack(values.slice(0,names.length*12))};
      }
    }
-   return {model,meta,idle,ranks};
+   return {model,meta,idle,ranks,fxErrors};
  };
 
  // Compute size envelopes and contact frames offline, before gameplay ever constructs a rig.
@@ -148,12 +153,14 @@ try{
  for(const hero of ids){
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
-  const old=a.meta;catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null});
+  const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
+  if(a.fxErrors.length)console.warn('VFX capture errors',hero,JSON.stringify(a.fxErrors.slice(0,5)),'total',a.fxErrors.length);
+  catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null,fxCoverage,fxErrors:a.fxErrors.length});
   const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank)]));
   await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:3,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
