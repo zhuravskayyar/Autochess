@@ -15,6 +15,7 @@ export function P(x,y,z,vx,vy,vz,life,size,color,g=-14,o){
   parts.push({x,y,z,vx,vy,vz,life,max:life,size,c:colOf(color),g,bounce:o&&o.bounce!=null?o.bounce:.35,drag:o&&o.drag||0,voxel:!!o?.voxel,rx:rnd(0,6.28),ry:rnd(0,6.28),rz:rnd(0,6.28)});
 }
 export function updateParticles(dt){
+  updateRings(dt);
   let n=0;
   for(let i=0;i<parts.length;i++){
     const p=parts[i];p.life-=dt;if(p.life<=0)continue;
@@ -37,8 +38,9 @@ export function clearTimers(){timers.length=0;}
 export function runTimers(dt){for(let i=timers.length-1;i>=0;i--){const T=timers[i];T.t-=dt;if(T.t<=0){timers.splice(i,1);T.fn();}}}
 export function burst(p,cols,n,speed,size,life,up=3,g=-14){const cs=Array.isArray(cols)?cols:[cols];
   for(let i=0;i<n;i++){const a=rnd(0,6.283),s=speed*rnd(.35,1);P(p.x,p.y,p.z,Math.cos(a)*s,up*rnd(.4,1.3)+rnd(0,speed*.4),Math.sin(a)*s,life*rnd(.6,1.2),size*rnd(.6,1.4),pick(cs),g);}}
-export function ring(p,cols,radius,n=28,life=.5,size=.14){const cs=Array.isArray(cols)?cols:[cols];
-  for(let i=0;i<n;i++){const a=i/n*6.283,s=radius/life*.9;P(p.x,GY+.05,p.z,Math.cos(a)*s,rnd(.5,2.5),Math.sin(a)*s,life,size*rnd(.8,1.3),pick(cs),-9,{drag:2});}}
+const ringGeo=new THREE.RingGeometry(.82,1,64),rings=[];
+export function ring(p,cols,radius,n=28,life=.5,size=.14){const cs=Array.isArray(cols)?cols:[cols];if(rings.length>=48)return;const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:cs[0],transparent:true,opacity:.7,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));m.rotation.x=-Math.PI/2;m.position.set(p.x,(p.y??GY)+.035,p.z);m.scale.setScalar(.05);scene.add(m);rings.push({m,t:0,life,radius});}
+function updateRings(dt){for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.t+=dt;const k=r.t/r.life;if(k>=1){scene.remove(r.m);r.m.material.dispose();rings.splice(i,1);continue;}r.m.scale.setScalar(Math.max(.05,r.radius*(.15+.85*k)));r.m.material.opacity=.65*(1-k);}}
 export function rise(p,cols,n,spread=.5,vy=2.2,life=.9,size=.1){const cs=Array.isArray(cols)?cols:[cols];
   for(let i=0;i<n;i++)P(p.x+rnd(-spread,spread),p.y+rnd(0,.4),p.z+rnd(-spread,spread),rnd(-.3,.3),vy*rnd(.6,1.3),rnd(-.3,.3),life*rnd(.7,1.3),size*rnd(.7,1.3),pick(cs),0,{drag:.5});}
 let shakeAmt=0;

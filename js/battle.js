@@ -36,7 +36,7 @@ export function hit(src,t,dmg,o={}){
   t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
   if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
   const c=CLSCOL[src.T.cls[0]];
-  burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
+  if(!src.forge?.native)burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
   ftext({x:t.px,y:GY+1.6*t.sc,z:t.pz},d>0?String(d):'🛡',o.spell?'#ffd23f':'#ffffff');
   if(t.hp<=0)die(t,!!o.noCaustic);
 }
@@ -84,7 +84,7 @@ CAST.bogatyr=u=>{
 CAST.strilets=u=>{const t=u.target;if(!t)return;for(let i=0;i<3;i++)later(i*.14,()=>{if(u.alive&&t.alive)fireProj(u,t,u.atk*1.35*u.mods.spell,'arrow','#ffd23f',true);});};
 CAST.domovyk=u=>{
   u.shield=(120+u.atk*4)*u.mods.spell;u.shieldT=5;const p=here(u);
-  ring(p,['#ffd23f','#fff3a0'],1.1,24,.5,.1);rise({x:p.x,y:GY+.2,z:p.z},['#ffd23f','#fff3a0','#ffffff'],26,.55,3,1,.1);
+  if(!u.forge?.native){ring(p,['#ffd23f','#fff3a0'],1.1,24,.5,.1);rise({x:p.x,y:GY+.2,z:p.z},['#ffd23f','#fff3a0','#ffffff'],26,.55,3,1,.1);}
   ftext({x:p.x,y:GY+1.8*u.sc,z:p.z},'Щит','#ffd23f');
 };
 export const bflies=[];
@@ -104,8 +104,8 @@ CAST.mavka=u=>{
   // «Духи лісу»: Мавка розкриває руни, метелики летять до поранених союзників і зцілюють їх по прильоту
   const p=here(u);
   u.lock=1.05;if(u.rig)MV.play(u,'skill2',2.4);
-  ring(p,['#5af5c0','#9dffd9','#c8ffe8'],1.7,24,.6,.1);
-  rise({x:p.x,y:GY+.2,z:p.z},['#9dffd9','#5af5c0','#ffd96a'],10,.4,2.2,.8,.09);
+  if(!u.forge?.native){ring(p,['#5af5c0','#9dffd9','#c8ffe8'],1.7,24,.6,.1);
+  rise({x:p.x,y:GY+.2,z:p.z},['#9dffd9','#5af5c0','#ffd96a'],10,.4,2.2,.8,.09);}
   near.sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp).slice(0,6).forEach((o,i)=>later(.38+i*.07,()=>{
     const g=MV.makeButterfly(i%2?'#5af5c0':'#9dffd9');scene.add(g);
     bflies.push({g,to:o,heal,k:i,t:0,dur:.62,sx:u.px,sy:GY+.8*u.sc,sz:u.pz});
@@ -165,10 +165,10 @@ CAST.volkhv=u=>{
 CAST.zmey=u=>{
   const t=u.target;if(!t)return;const dx=t.px-u.px,dz=t.pz-u.pz,l=Math.hypot(dx,dz)||1,nx=dx/l,nz=dz/l;
   const ox=u.px+nx*.7,oy=GY+1.2*u.sc,oz=u.pz+nz*.7;
-  for(let i=0;i<110;i++){const a=rnd(-.4,.4),s=rnd(5,10),c=Math.cos(a),sn=Math.sin(a),vx=(nx*c-nz*sn)*s,vz=(nx*sn+nz*c)*s;
+  if(!u.forge?.native)for(let i=0;i<110;i++){const a=rnd(-.4,.4),s=rnd(5,10),c=Math.cos(a),sn=Math.sin(a),vx=(nx*c-nz*sn)*s,vz=(nx*sn+nz*c)*s;
     P(ox,oy+rnd(-.1,.1),oz,vx,rnd(-.4,1.2),vz,rnd(.4,.85),rnd(.2,.36),pick(flameCols),1.5,{drag:1.1});}
   for(const o of foes(u)){const ex=o.px-u.px,ez=o.pz-u.pz,d=Math.hypot(ex,ez);if(d>4.4||d<.01)continue;
-    if((ex*nx+ez*nz)/d>.78){hit(u,o,u.atk*2.2*u.mods.spell,{spell:true});rise({x:o.px,y:GY+.3,z:o.pz},flameCols,12,.3,3,.9,.14);}}
+    if((ex*nx+ez*nz)/d>.78){hit(u,o,u.atk*2.2*u.mods.spell,{spell:true});if(!u.forge?.native)rise({x:o.px,y:GY+.3,z:o.pz},flameCols,12,.3,3,.9,.14);}}
   flashLight(u.px+nx*2,u.pz+nz*2,'#ff9a3a',70);shake(.12);
 };
 // Exact mechanics available in the versioned export metadata. Others remain pending.
@@ -176,7 +176,7 @@ CAST.bull=u=>{
  const t=u.target;if(!t||!t.alive)return;const i=u.star-1;
  t.stun=Math.max(t.stun||0,[.8,1,1.2][i]);
  const zone={x:t.px,z:t.pz,r:[1,1.25,1.5][i],t:[2.6,2.9,3.2][i],team:u.team};
- state.zones.push(zone);ring({x:zone.x,z:zone.z},['#b97b37','#634021'],zone.r,20,.6,.1);
+ state.zones.push(zone);if(!u.forge?.native)ring({x:zone.x,z:zone.z},['#b97b37','#634021'],zone.r,20,.6,.1);
 };
 // Summons are real combat actors, not geometry attached to the caster.
 function spawnCombat(owner,source,type,hp,atk){
@@ -221,7 +221,7 @@ CAST.crayfish=u=>{
  const sx=u.px,sz=u.pz,dx=dst.x-sx,dz=dst.z-sz,l=dx*dx+dz*dz||1,i=u.star-1;u.fxTarget=t;u.lock=.55;
  later(.34,()=>{if(!u.alive||state.phase!=='battle')return;for(const v of foes(u)){const a=clamp(((v.px-sx)*dx+(v.pz-sz)*dz)/l,0,1);if(Math.hypot(v.px-sx-a*dx,v.pz-sz-a*dz)<=.65){caustic(u,v);hit(u,v,u.atk*1.8*u.mods.spell,{spell:true});v.stun=Math.max(v.stun||0,[1.1,1.3,1.5][i]);}}
  const free=landing(u,t,state.battleUnits,Math.atan2(dx,dz));if(free){u.px=free.x;u.pz=free.z;u.face=free.face;}separate(state.battleUnits,12);
- if(u.star===3)for(let k=0;k<3;k++)later(k*.32,()=>{if(u.alive&&state.phase==='battle'){ring(here(u),['#d5a56a','#8e6d44'],2,36,.48,.07);for(const v of foes(u))if(dist(u,v)<=2)hit(u,v,u.atk*.45*u.mods.spell,{spell:true});}});
+ if(u.star===3)for(let k=0;k<3;k++)later(k*.32,()=>{if(u.alive&&state.phase==='battle'){if(!u.forge?.native)ring(here(u),['#d5a56a','#8e6d44'],2,36,.48,.07);for(const v of foes(u))if(dist(u,v)<=2)hit(u,v,u.atk*.45*u.mods.spell,{spell:true});}});
  });
 };
 
@@ -275,6 +275,7 @@ export function battleStep(dt){
         if(u.alive&&w.t2.alive&&!w.t2.banish&&state.phase==='battle'){
           if(inRange(u,w.t2,.025)){
             if(isMelee(u)){if(u.key==='crayfish')caustic(u,w.t2);hit(u,w.t2,u.atk);}
+            else if(u.forge?.native){const t=w.t2,delay=u.key==='ivasyk'?Math.max(.05,(.82-.43)*Math.min(1,1/(u.T.as*(u.mods.aspd||1)*(u.forge.attackDuration||1)))):.22;later(delay,()=>{if(state.phase==='battle'&&t.alive&&!t.banish)hit(u,t,u.atk);});}
             else if(u.key==='mavka')fireMavkaBolt(u,w.t2);
             else fireProj(u,w.t2,u.atk,u.key==='strilets'?'arrow':'orb',u.key==='strilets'?'#ffd23f':CLSCOL[u.T.cls[0]],false);
             u.mana=Math.min(u.T.mana,u.mana+10*u.mods.mana);
@@ -283,9 +284,9 @@ export function battleStep(dt){
     u.cd-=dt;
     if(inRange(u,t)){
       u.blockedT=0;u.route=null;
-      if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd*(u.caustic?.until>battleT?1-u.caustic.slow:1)*Math.max(.5,1-(u.poison?.length||0)*.06));u.atkT=1;u.fxTarget=null;
+      if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd*(u.caustic?.until>battleT?1-u.caustic.slow:1)*Math.max(.5,1-(u.poison?.length||0)*.06));u.atkT=1;u.fxTarget=t;
         const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
-        const hitTime=u.forge?(u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,1/(u.T.as*u.mods.aspd)):u.rig?.4/sp:(isMelee(u)?.23:.2);
+        const hitTime=u.forge?(u.key==='ivasyk'?.43/(u.forge.attackDuration||1):u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,1/(u.T.as*u.mods.aspd)):u.rig?.4/sp:(isMelee(u)?.23:.2);
         u.wind={t:hitTime,t2:t};}
     }else if(!u.rooted){const moved=approach(u,t,dt,state.battleUnits);u.moving=moved>1e-4?1:0;}
   }

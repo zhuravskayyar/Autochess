@@ -220,3 +220,7 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 
 ### Domovyk Forge migration
 - Native Forge model committed at 07d29fac071e0eb1146a133d0fe7b3a0aa7c5a2e: 23 joints, 290/300/307 voxel parts at ★1/★2/★3, ten clips, three attack variants, amber cast effects and shared fracture. Existing base stats, class bonuses and Q formula retained; no P or star gameplay additions. Added a shared Fresnel shield shell to show actual shield duration/absorption independent of cast and other status effects. The normal Pages sync imports the new rig; no Vercel deployment. Browser visual checks and crowded-battle FPS remain unverified.
+
+
+## Native FX transport v4 (12.12)
+- Root causes: old exporter flattened native water particles and art descriptors into generic sprites, truncated frame commands and sampled attack poses with training off while effects used training on. Replaced with 24 Hz aligned capture, native water material/geometry payload, surface strips, original alpha, no exporter command thinning. VFX capture errors fail CI instead of silently publishing empty clips. Exact IVA_WATER_V6 materials copied from the studio; suppress generic ranged orb/impact on live Forge characters. Continuous legacy rings instead of particle dots. Runtime still needs audit for special native layers and performance; cannot claim full pixel parity yet.

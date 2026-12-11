@@ -57,9 +57,9 @@ try{
        // The current game does not implement the rank-three duck transformation state.
        if(hero==='duckhealer'&&rank===3){viewer._duckRound={girl:true,transforming:false};viewer.star=3;}
        const duration=clipDuration();if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(hero+' invalid duration '+c+' '+duration);
-       const n=Math.max(2,Math.ceil(duration*20)+1),values=[],art=[];let reference=0;
+       const n=Math.max(2,Math.ceil(duration*24)+1),values=[],art=[];let reference=0;
        for(let i=0;i<n;i++){
-         const t=duration*i/(n-1);clock=t;forgeSamplePose(t,duration,false);
+         const t=duration*i/(n-1);clock=t;training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';forgeSamplePose(t,duration,false);
          const matrices=names.map(name=>viewer.W[viewer.jidx[name]]);
          if(matrices.some(m=>!m||Array.from(m).some(x=>!Number.isFinite(x))))throw Error(hero+' invalid pose '+rank+' '+c+' '+i);
          const root=matrices[0];if(!anchor)anchor=[root[12],root[14]];
@@ -72,12 +72,13 @@ try{
             training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
             reference=Number(trainingDistance())||reference||3.6;
             forgeSampleEffects(0,t,duration,false);
-            let cmd=[];
+            let cmd=[],native=[];
             if(hero==='greywolf'&&window.greyWolfQA)cmd.push(...window.greyWolfQA.fxCommands());
             else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
             else if(hero==='magpie'&&window.__gameMagpieArt)cmd.push(...window.__gameMagpieArt(t));
             else for(const p of particles){
              if(p.forgeSolid||!Array.isArray(p.p)||!p.p.every(Number.isFinite))continue;
+             if(p.waterFX){native.push({kind:'water',type:p.waterFX,p:p.p,scale:p.scale||[p.s,p.s,p.s],rot:p.rot||[0,0,0,1],col:p.col,a:p.em});continue;}
              if(p.art&&typeof p.art==='object'){
               const d=p.art,a=Math.max(.06,Math.min(1,p.em||.5)),col=d.col||(d.mode==='heal'?'#50f7ab':p.col||'#ffc95f'),pos=p.p,r=d.r||.25;
               if(['seal','ripple','ring','dome'].includes(d.kind))cmd.push({kind:'ring',p:pos,r,w:.055,col,a});
@@ -85,34 +86,38 @@ try{
               else if(d.kind==='stream'&&d.src&&d.dst)cmd.push({kind:'ribbon',pts:[d.src,d.dst],w:.065,col,a});
               else if(d.kind==='cross')cmd.push({kind:'ribbon',pts:[[pos[0]-r,pos[1],pos[2]],[pos[0]+r,pos[1],pos[2]]],w:.075,col,a},{kind:'ribbon',pts:[[pos[0],pos[1]-r,pos[2]],[pos[0],pos[1]+r,pos[2]]],w:.075,col,a});
               else if(d.kind==='burst')cmd.push({kind:'ring',p:pos,r,w:.07,col,a},{kind:'glow',p:pos,r:r*.45,col,a});
-              else if(d.pts?.length>1)cmd.push({kind:'ribbon',pts:d.pts,w:d.w||.08,col,a});
+              else if((d.strips||d.edges)?.length>1)cmd.push({kind:'surface',edges:d.strips||d.edges,col,a});
+              else if((d.pts||d.points)?.length>1)cmd.push({kind:'ribbon',pts:d.pts||d.points,w:d.w||d.width||.08,col,a});
               else cmd.push({kind:'glow',p:pos,r:Math.max(.06,r),col,a});
              }else window.forgeSmoothQA?.convert(p,cmd);
             }
             // Merge actual studio smooth commands with explicit art descriptors.
-            if(!['greywolf','mavka','magpie'].includes(hero)&&window.forgeSmoothQA){
-             window.forgeSmoothQA.capture();cmd.push(...window.forgeSmoothQA.commands());
+            if(!['greywolf','mavka','magpie','ivasyk'].includes(hero)&&window.forgeSmoothQA){
+             window.forgeSmoothQA.capture();const smooth=window.forgeSmoothQA.commands();
+             // Common commands are already processed by the studio; keep only explicit native art from the fallback conversion.
+             if(!particles.some(p=>p.art))cmd=smooth;else cmd.push(...smooth);
             }
+            cmd.push(...native);
             const n3=x=>Math.round(x*1000)/1000,pt=p=>p&&p.length>=3&&p.every(Number.isFinite)?[n3(p[0]-dx),n3(p[1]),n3(p[2]-dz)]:null;
             const valid=[];
             for(const o of cmd){
              const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
-             if((o.kind==='ribbon'||o.kind==='beam')&&(o.pts||o.edges)){
+             if(o.kind==='water'){const pos=pt(o.p);if(pos)valid.push([4,col,a,0,o.type,pos,o.scale.map(n3),o.rot.map(n3)]);}
+             else if(o.kind==='surface'&&o.edges){const edges=o.edges.map(e=>e.map(pt)).filter(e=>e.length===2&&e.every(Boolean));if(edges.length>1)valid.push([5,col,a,smoke,edges]);}
+             else if((o.kind==='ribbon'||o.kind==='beam')&&(o.pts||o.edges)){
               const src=o.pts||o.edges.map(e=>Array.isArray(e[0])?e[0].map((x,i)=>(x+e[1][i])*.5):e);
               const pts=src.map(pt).filter(Boolean);if(pts.length<2)continue;
-              const stride=Math.max(1,Math.ceil(pts.length/48)),small=pts.filter((_,i)=>i%stride===0||i===pts.length-1);
+              const small=pts;
               valid.push([1,col,a,smoke,n3(Math.max(.008,o.w||.065)),small]);
               if(o.core)valid.push([1,o.core,a,smoke,n3(Math.max(.004,(o.w||.065)*.28)),small]);
              }else{const p=pt(o.p);if(!p)continue;
-              if(o.kind==='ring'||o.kind==='rune')valid.push([2,col,a,smoke,n3(o.r||.3),n3(o.w||.025),p]);
+              if(o.kind==='ring'||o.kind==='rune')valid.push([2,col,a,smoke,n3(o.r||.3),n3(o.w||.025),p,o.n||64]);
               else if(o.kind==='ground')valid.push([3,col,a,smoke,n3(o.rx||.1),n3(o.rz||.1),p]);
               else if(o.kind==='glow')valid.push([0,col,a,smoke,n3(o.r||.04),p]);
              }
             }
             const unique=Array.from(new Map(valid.map(o=>[JSON.stringify(o),o])).values());
-            const major=unique.filter(o=>o[0]!==0),minor=unique.filter(o=>o[0]===0),budget=c==='idle'||c==='walk'?32:192;
-            const take=(arr,n)=>n<=0?[]:arr.length<=n?arr:Array.from({length:n},(_,i)=>arr[Math.floor(i*arr.length/n)]);
-            const big=take(major,Math.min(144,budget));art.push(big.concat(take(minor,budget-big.length)));
+            art.push(unique);
            }catch(e){fxErrors.push({rank,clip:c,variant,frame:i,error:String(e)});art.push([]);}
            finally{training.enabled=false;training.cache='';}
          }
@@ -162,13 +167,14 @@ try{
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
-  if(a.fxErrors.length)console.warn('VFX capture errors',hero,JSON.stringify(a.fxErrors.slice(0,5)),'total',a.fxErrors.length);
+  if(a.fxErrors.length)throw Error('VFX capture errors '+hero+' '+JSON.stringify(a.fxErrors.slice(0,5))+' total '+a.fxErrors.length);
+  if(hero==='ivasyk')for(const rank of [1,2,3])for(const clip of ['idle','walk','attack0','attack1','attack2','cast'])if(!a.ranks[rank][clip].art.some(frame=>frame.some(c=>c[0]===4)))throw Error('Native water missing '+rank+' '+clip);
   catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null,fxCoverage,fxErrors:a.fxErrors.length});
   const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank,hero)]));
   await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:3,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:4,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
