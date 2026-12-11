@@ -39,6 +39,20 @@ try{
  const ids=await evaluate("cancelAnimationFrame(raf); paused=true; Object.keys(MODELS).filter(k=>info[k])");
  if(ids.length<21||!['hedgehog','magpie','ryaba','kotsky','greywolf','mavka','masha'].every(k=>ids.includes(k)))throw Error('Incomplete studio roster: '+ids.join(','));
  await fs.mkdir(out,{recursive:true});
+ // These are the studio's own Canvas art functions, not approximations.
+ // Replace only the viewport/projector and silhouette masking; the game provides both.
+ const html=await fs.readFile(path.join(root,'index.html'),'utf8');
+ function sourceFunction(name){const start=html.lastIndexOf('function '+name+'('),end=html.indexOf('\nfunction ',start+10);if(start<0||end<0)throw Error('Missing native renderer '+name);return html.slice(start,end).trim();}
+ const ram=sourceFunction('ramArtDraw'),sirko=sourceFunction('sirkoArtDraw');
+ const body=(s)=>s.slice(s.indexOf(' const c=(s,a)=>'));
+ const ramBody=body(ram).replace('const arts=particles.filter(p=>p.art&&p.em>.008);',"const arts=particles.filter(p=>p.art&&p.em>.008&&(pass==='ground')===(['ring','crack','charge','hoof','wave'].includes(p.art.kind)&&p.p[1]<.28));");
+ const sBody=body(sirko),split=sBody.indexOf(' for(let p of ground)paint(p);');
+ if(split<0||!ramBody.includes('function slash')||!sBody.includes('function dome'))throw Error('Native renderer source changed; audit required');
+ const sirkoBody=sBody.slice(0,split)+" for(let p of (pass==='ground'?ground:air))paint(p);\n}";
+ const helper="const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));const vfxNorm=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n)};const sirkoCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];const ramMobile=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;const F={amber:'#ffb13c',white:'#fff2bd',orange:'#f16b25',red:'#9c3920',dust:'#9a7151',coal:'#4f3628'};\n";
+ const artSource=helper+"export function ramArt(ctx,pr,f,viewer,particles,eye,pass){\n"+ramBody+"\nexport function sirkoArt(ctx,pr,f,viewer,particles,eye,pass){\n"+sirkoBody;
+ // Continuous primary aura in both game and native rendering; decorative runes remain.
+ await fs.writeFile(path.join(out,'native-art.mjs'),artSource.replace('for(let i=0;i<6;i++)line(ring(p,r,phase*.045+i*Math.PI/3,.66,18),s*.022,col,a*.95,s*.045);','line(ring(p,r),s*.022,col,a*.95,s*.045);'));
  const catalog=[];
  const capture=function(hero){
    cancelAnimationFrame(raf);paused=true;load(hero);cancelAnimationFrame(raf);paused=true;
@@ -79,6 +93,7 @@ try{
             else for(const p of particles){
              if(p.forgeSolid||!Array.isArray(p.p)||!p.p.every(Number.isFinite))continue;
              if(p.waterFX){native.push({kind:'water',type:p.waterFX,p:p.p,scale:p.scale||[p.s,p.s,p.s],rot:p.rot||[0,0,0,1],col:p.col,a:p.em});continue;}
+             if(p.art&&typeof p.art==='object'&&['ramrider','sirko'].includes(hero)){native.push({kind:'nativeArt',p:p.p,a:p.em,art:p.art});continue;}
              if(p.art&&typeof p.art==='object'){
               const d=p.art,a=Math.max(.06,Math.min(1,p.em||.5)),col=d.col||(d.mode==='heal'?'#50f7ab':p.col||'#ffc95f'),pos=p.p,r=d.r||.25;
               if(['seal','ripple','ring','dome'].includes(d.kind))cmd.push({kind:'ring',p:pos,r,w:.055,col,a});
@@ -102,16 +117,19 @@ try{
             const valid=[];
             for(const o of cmd){
              const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
-             if(o.kind==='water'){const pos=pt(o.p);if(pos)valid.push([4,col,a,0,o.type,pos,o.scale.map(n3),o.rot.map(n3)]);}
+             if(o.kind==='nativeArt'){const pos=pt(o.p),d={...o.art};if(pos){for(const k of ['tail','src','dst'])if(Array.isArray(d[k]))d[k]=pt(d[k]);for(const k of ['points','pts'])if(Array.isArray(d[k]))d[k]=d[k].map(pt).filter(Boolean);if(d.strips)d.strips=d.strips.map(s=>s.map(pt)).filter(s=>s.every(Boolean));valid.push([6,hero,a,0,pos,d]);}}
+             else if(o.kind==='water'){const pos=pt(o.p);if(pos)valid.push([4,col,a,0,o.type,pos,o.scale.map(n3),o.rot.map(n3)]);}
              else if(o.kind==='surface'&&o.edges){const edges=o.edges.map(e=>e.map(pt)).filter(e=>e.length===2&&e.every(Boolean));if(edges.length>1)valid.push([5,col,a,smoke,edges]);}
+             else if(o.kind==='ribbon'&&o.edges?.[0]?.inner){const edges=o.edges.map(e=>({inner:pt(e.inner),tip:pt(e.tip),a:e.a??1})).filter(e=>e.inner&&e.tip);if(edges.length>1)valid.push([7,col,a,smoke,edges]);}
+             else if(o.kind==='cross'){const pos=pt(o.p);if(pos)valid.push([8,col,a,smoke,n3(o.r||.2),pos]);}
              else if((o.kind==='ribbon'||o.kind==='beam')&&(o.pts||o.edges)){
               const src=o.pts||o.edges.map(e=>Array.isArray(e[0])?e[0].map((x,i)=>(x+e[1][i])*.5):e);
               const pts=src.map(pt).filter(Boolean);if(pts.length<2)continue;
               const small=pts;
-              valid.push([1,col,a,smoke,n3(Math.max(.008,o.w||.065)),small]);
-              if(o.core)valid.push([1,o.core,a,smoke,n3(Math.max(.004,(o.w||.065)*.28)),small]);
+              if(o.kind==='beam'){valid.push([1,col,n3(a*.16),smoke,n3((o.w||.065)*1.75),small],[1,col,n3(a*.67),smoke,n3((o.w||.065)*.73),small]);if(o.core)valid.push([1,o.core,n3(a*.98),smoke,n3((o.w||.065)*.27),small]);}
+              else{valid.push([1,col,a,smoke,n3(Math.max(.008,o.w||.065)),small]);if(o.core)valid.push([1,o.core,a,smoke,n3(Math.max(.004,(o.w||.065)*.28)),small]);}
              }else{const p=pt(o.p);if(!p)continue;
-              if(o.kind==='ring'||o.kind==='rune')valid.push([2,col,a,smoke,n3(o.r||.3),n3(o.w||.025),p,o.n||64]);
+              if(o.kind==='ring'||o.kind==='rune'){valid.push([2,col,a,smoke,n3(o.r||.3),n3(o.w||.025),p,o.n||64]);if(o.kind==='rune')valid.push([9,col,a,smoke,n3(o.r||.3),p]);}
               else if(o.kind==='ground')valid.push([3,col,a,smoke,n3(o.rx||.1),n3(o.rz||.1),p]);
               else if(o.kind==='glow')valid.push([0,col,a,smoke,n3(o.r||.04),p]);
              }
@@ -168,6 +186,7 @@ try{
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
   if(a.fxErrors.length)throw Error('VFX capture errors '+hero+' '+JSON.stringify(a.fxErrors.slice(0,5))+' total '+a.fxErrors.length);
+  if(['ramrider','sirko'].includes(hero)&&!a.ranks[1].cast.art.some(frame=>frame.some(c=>c[0]===6)))throw Error('Native art missing '+hero);
   if(hero==='ivasyk')for(const rank of [1,2,3])for(const clip of ['idle','walk','attack0','attack1','attack2','cast'])if(!a.ranks[rank][clip].art.some(frame=>frame.some(c=>c[0]===4)))throw Error('Native water missing '+rank+' '+clip);
   catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null,fxCoverage,fxErrors:a.fxErrors.length});
   const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank,hero)]));
@@ -175,6 +194,6 @@ try{
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:4,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:5,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {prepareNativeArt} from './native-art-layer.js';
 // Screen-space silhouette from actual unit geometry. No per-voxel edges or cloned rigs.
 // Units share a mask draw pass; VFX, health bars, terrain and shadows remain in the main pass.
 const LAYER=7, size=new THREE.Vector2(), clear=new THREE.Color();
@@ -31,11 +32,11 @@ function target(w,h,filter){
 }
 function make(w,h){
  const color=target(w,h,THREE.LinearFilter),mask=target(w,h,THREE.NearestFilter);
- const uniforms={mainColor:{value:color.texture},mainDepth:{value:color.depthTexture},unitMask:{value:mask.texture},unitDepth:{value:mask.depthTexture},stepPx:{value:new THREE.Vector2()},nearPlane:{value:.1},farPlane:{value:300}};
+ const uniforms={mainColor:{value:color.texture},mainDepth:{value:color.depthTexture},unitMask:{value:mask.texture},unitDepth:{value:mask.depthTexture},stepPx:{value:new THREE.Vector2()},nearPlane:{value:.1},farPlane:{value:300},artGround:{value:null},artAir:{value:null},artEnabled:{value:0}};
  const material=new THREE.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
  fragmentShader:`
- uniform sampler2D mainColor,mainDepth,unitMask,unitDepth;
+ uniform sampler2D mainColor,mainDepth,unitMask,unitDepth,artGround,artAir;uniform float artEnabled;
  uniform vec2 stepPx;uniform float nearPlane,farPlane;varying vec2 vUv;
  float distanceAt(float d){return nearPlane*farPlane/(farPlane-(farPlane-nearPlane)*d);}
  bool hasId(vec3 c){return dot(c,vec3(1.))>.001;}
@@ -55,7 +56,10 @@ function make(w,h){
    float otherSurface=distanceAt(texture2D(mainDepth,uv).r);
    if(hasId(other)&&z<=otherSurface+.045&&z<=surface+.045&&(!visibleCenter||(!sameId(center,other)&&z<maskCenter+.015)))edge=1.;
   }}
-  gl_FragColor=vec4(mix(base.rgb,vec3(.018,.014,.023),edge*.88),base.a);
+  if(artEnabled>.5&&!visibleCenter){vec4 ground=texture2D(artGround,vUv);base.rgb=mix(base.rgb,ground.rgb,ground.a);}
+  base.rgb=mix(base.rgb,vec3(.018,.014,.023),edge*.88);
+  if(artEnabled>.5){vec4 air=texture2D(artAir,vUv);base.rgb=mix(base.rgb,air.rgb,air.a);}
+  gl_FragColor=base;
   #include <colorspace_fragment>
  }`});
  const stage=new THREE.Scene(),camera=new THREE.Camera(),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
@@ -83,6 +87,7 @@ export function renderOutlined(renderer,scene,camera){
   renderer.setClearColor(0,0);renderer.setRenderTarget(p.mask);renderer.render(scene,camera);
   for(const [o,m] of original)o.material=m;original.length=0;
   camera.layers.mask=layerMask;scene.background=bg;renderer.setClearColor(clear,alpha);
+  const art=prepareNativeArt(renderer,camera);p.uniforms.artEnabled.value=art?1:0;if(art){p.uniforms.artGround.value=art.ground;p.uniforms.artAir.value=art.air;}
   renderer.setRenderTarget(oldTarget);renderer.render(p.stage,p.camera);
  }catch(e){disabled=true;console.warn('Unit outline disabled after rendering error',e);}
  finally{

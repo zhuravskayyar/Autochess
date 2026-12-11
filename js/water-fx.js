@@ -12,6 +12,6 @@ function object(kind){let o;
  o.frustumCulled=false;o.visible=false;return o;}
 export function waterFX(root){const pool=new Map();
  return {update(commands,point){const counts={};for(const list of pool.values())for(const o of list)o.visible=false;
- for(const [kind,col,alpha,smoke,type,pos,s,rot] of commands){if(kind!==4)continue;const n=counts[type]||0;counts[type]=n+1;let list=pool.get(type);if(!list)pool.set(type,list=[]);let o=list[n];if(!o){o=object(type);root.add(o);list[n]=o;}o.visible=true;o.position.fromArray(point(pos));o.material.color.set(col);o.material.opacity=alpha;
+ for(const [kind,col,alpha,smoke,type,pos,s,rot] of commands){if(kind!==4)continue;const n=counts[type]||0;counts[type]=n+1;let list=pool.get(type);if(!list)pool.set(type,list=[]);let o=list[n];if(!o){o=object(type);root.add(o);list[n]=o;}o.visible=true;o.position.fromArray(point(pos));if(['pool','foam','ring'].includes(type))o.position.y=Math.max(o.position.y,(-root.position.y+.025)/(root.scale.y||1));o.material.color.set(col);o.material.opacity=alpha;
  if(['foam','pool','ring'].includes(type))o.scale.set(s[0],s[2],1);else if(type==='mist')o.scale.set(s[0],s[1],1);else{o.scale.fromArray(s);o.quaternion.fromArray(rot||[0,0,0,1]);}
  }},dispose(){for(const list of pool.values())for(const o of list){root.remove(o);o.material.dispose();}pool.clear();}};}
