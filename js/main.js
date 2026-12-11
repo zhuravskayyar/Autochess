@@ -11,6 +11,7 @@ import {updateTween} from './camera.js';
 import {rnd} from './util.js';
 import './board.js';
 import {updateRoundChip} from './ui.js';
+import {tickPortraits} from './portraits.js';
 
 const clock=new THREE.Clock();
 let idolT=2,ffAcc=0,lastSec=-1;
@@ -33,7 +34,7 @@ function frame(){
   water.position.y=2.55+Math.sin(t*1.2)*.03;
   updateTween(dt);
   shakeOff(camera);controls.update();shakeOn(dt,camera);
-  renderer.render(scene,camera);
+  renderer.render(scene,camera);tickPortraits(dt);
 }
 {const p=viewPose(false);camera.position.copy(p.p);controls.target.copy(p.t);}
 onResize();newGame();frame();

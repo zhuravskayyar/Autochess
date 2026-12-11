@@ -6,7 +6,7 @@ import {nextRound,spawnEnemies} from './game.js';
 import {DIE_T,MV,resetPose,createUnit} from './heroes.js';
 import {BOX,scene} from './scene.js';
 import {state} from './state.js';
-import {refreshAll,refreshHUD} from './ui.js';
+import {refreshAll,refreshHUD,setShop} from './ui.js';
 import {$,GY,clamp,pick,rnd,toast} from './util.js';
 import {flameCols} from './world.js';
 
@@ -181,7 +181,7 @@ export const CASTNAME=k=>TYPES[k].ab;
 export function startBattle(){
   if(state.phase!=='prep')return;
   // Порожнє поле більше не блокує раунд: бій іде, гравець його програє — як у референсі.
-  state.selected=null;state.inspect=null;spawnEnemies();state.phase='battle';battleT=0;state.zones=[];human().interest=Math.min(3,Math.floor(state.gold/10));
+  setShop(false);state.selected=null;state.inspect=null;spawnEnemies();state.phase='battle';battleT=0;state.zones=[];human().interest=Math.min(3,Math.floor(state.gold/10));
   const mine=state.units.filter(u=>u.slot.kind==='board');
   state.battleUnits=mine.concat(state.enemies);
   const sp=synCalc(mine),se=synCalc(state.enemies);
@@ -238,7 +238,7 @@ export function battleStep(dt){
   if(pa===0||ea===0||battleT>45)endBattle(pa,ea);
 }
 export function endBattle(pa,ea){
-  if(state.phase!=='battle')return;state.phase='result';
+  if(state.phase!=='battle')return;setShop(false);state.phase='result';
   const winner=pa>0&&ea===0?0:ea>0&&pa===0?1:null;
   const survivors=team=>state.battleUnits.filter(u=>u.alive&&u.team===team&&!u.illusion);
   const mine=survivors('p'),theirs=survivors('e'),loss=winner===1?damage(theirs,state.round):0;

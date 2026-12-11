@@ -98,7 +98,7 @@ const STARX={
 };
 
 export function buildMesh(u){
-  const T=u.T,g=new THREE.Group(),body=new THREE.Group();g.add(body);
+  const T=u.T,g=new THREE.Group(),anchor=new THREE.Group(),body=new THREE.Group();g.add(anchor);anchor.add(body);
   u.parts=[];u.forge=null;
   if(T.forge){try{u.forge=forgeRig(u);if(u.forge)body.add(u.forge.root);}catch(e){console.error('Forge rig fallback',u.key,e);}}
   const rigged=u.key==='mavka'&&!!MV;   // скелетна модель замість блокової
@@ -167,8 +167,11 @@ export function buildMesh(u){
   }
   if(STARX[u.key]&&u.star>1&&!rigged)STARX[u.key]({add,addH,body,chest,head,armL,armR,legL,legR},u.star);
   if(rigged){u.rig=MV.build(u,body);u.parts=u.rig.parts;}
-  const base=T.n==='Домовик'?.88:T.n==='Змій Горинич'?1.45:1;
-  const sc=base*(1+.14*(u.star-1));g.scale.setScalar(sc);u.hgt=((rigged?1.5:1.3)*sc);u.sc=sc;
+  // Forge rigs already use world-unit normalization. Legacy rigs receive the same size envelope.
+  const bounds=new THREE.Box3().setFromObject(body),sz=bounds.getSize(new THREE.Vector3());
+  const rank=1+.035*(u.star-1),sc=u.forge?1:Math.min(1.34*rank/Math.max(.1,sz.y),2.05*rank/Math.max(.1,sz.x,sz.z));
+  g.scale.setScalar(sc);if(!u.forge)anchor.position.y=-Math.max(-.08,bounds.min.y);
+  u.hgt=u.forge?u.forge.height:sz.y*sc;u.sc=sc;
   Object.assign(u,{body,chest,head,armL,armR,legL,legR});
   u.role=u.key==='strilets'?'bow':(T.rng<2?'melee':'staff');
   u.mats=rigged?u.rig.mats:[...new Set(u.parts.map(p=>p.material).filter(m=>m.emissive))];
@@ -180,14 +183,14 @@ export function buildMesh(u){
   // матеріали, створені саме для цього героя: їх можна звільняти, кешовані з scene.js — ні
   u.own=[u.bar.hpBg.material,u.bar.hp.material,u.bar.mBg.material,u.bar.m.material,
     ...u.bar.stars.map(s=>s.material)];
-  if(u.forge)u.hgt=u.forge.height*sc;
+  if(u.forge)u.hgt=u.forge.height;
   if(rigged)u.own.push(...u.rig.mats);
   g.rotation.y=u.team==='p'?Math.PI:0;
-  u.mesh=g;scene.add(g);scene.add(b);
+  u.mesh=g;if(!u.preview){scene.add(g);scene.add(b);}
   resetPose(u);
 }
-export function createUnit(key,star,team){
-  const u={id:++uid,key,T:TYPES[key],star,team,px:0,pz:0,face:team==='p'?Math.PI:0,alive:true,flash:0,mods:{hp:1,atk:1,aspd:1,mana:1,spell:1},slot:null};
+export function createUnit(key,star,team,preview=false){
+  const u={id:preview?0:++uid,preview,key,T:TYPES[key],star,team,px:0,pz:0,face:team==='p'?Math.PI:0,alive:true,flash:0,mods:{hp:1,atk:1,aspd:1,mana:1,spell:1},slot:null};
   buildMesh(u);return u;
 }
 export function destroyMesh(u){

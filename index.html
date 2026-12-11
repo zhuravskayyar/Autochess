@@ -27,10 +27,11 @@
 <div id="info" hidden></div>
 <div id="pstat"><span class="chip" id="cGold"></span><span class="chip" id="cHp"></span><span class="chip" id="cLevel"></span><span class="chip" id="cBoard"></span></div>
 
-<div id="shopwrap">
+<section id="shopwrap" aria-label="Магазин героїв" aria-hidden="true" inert>
+  <header class="shop-head"><div><strong>КРАМНИЦЯ</strong><small>5 героїв · 1–5 для купівлі</small></div><button id="bCloseShop" class="chip" aria-label="Закрити магазин">×</button></header>
   <div id="shop"></div>
   <div id="shopOdds"></div><div id="act"><button class="b" id="bRoll">Оновити · 2</button><button class="b" id="bXP">+5 XP · 5</button><button class="b" id="bLock" aria-pressed="false">Замок</button></div>
-</div>
+</section>
 
 <div class="ov" id="end" hidden><div class="box">
   <h1 id="endT"></h1><p id="endP"></p>

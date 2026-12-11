@@ -9,12 +9,12 @@ import {camera,canvas,controls} from './scene.js';
 import {allUnits,boardCount,buy,cap,rollShop,sell,snap,state,swapOrMove} from './state.js';
 import {$,GY} from './util.js';
 
-export const avStyle=T=>`--skin:${T.skin};--shirt:${T.shirt};--pants:${T.pants}`;
+const portrait=(key,star=1)=>`<span class="mini3d"><canvas data-hero="${key}" data-star="${star}" aria-hidden="true"></canvas></span>`;
 export function renderShop(){
   $('shop').innerHTML=state.shop.map((k,i)=>{
     if(!k)return'<div class="card empty">—</div>';
     const T=TYPES[k];
-    return`<button class="card${state.gold<T.cost?' poor':''}" data-i="${i}" style="--c:${COSTCOL[T.cost]}"><i class="av" style="${avStyle(T)}"></i><b>${T.n}</b><small>${T.cls.join('·')}</small><span>💰${T.cost}</span></button>`;
+    return`<button class="card${state.gold<T.cost?' poor':''}" data-i="${i}" style="--c:${COSTCOL[T.cost]}">${portrait(k)}<b>${T.n}</b><small>${T.cls.join('·')}</small><span>💰${T.cost}</span></button>`;
   }).join('');
 }
 export function renderSyn(){
@@ -27,7 +27,7 @@ export function renderInfo(){
   if(!u){el.hidden=true;return;}
   const s=stats(u,u.team==='e'?state.enemyMult:1);
   el.hidden=false;
-  el.innerHTML=`<div class="hd"><i class="av" style="${avStyle(u.T)}"></i><div><b>${u.T.n} ${'★'.repeat(u.star)}</b><br><span style="color:${CLSCOL[u.T.cls[0]]}">${u.T.cls.join(' · ')}</span></div></div><div>❤ ${s.hp} · ⚔ ${s.atk} · дальність ${u.T.rng}<div class="ab"><b>${u.T.ab}</b> — ${u.T.abd}${u.T.forge&&!u.T.qReady?' · Не підключено до бою':''}</div>${u.T.forge?`<div class="meta">${u.T.origin} · ${u.T.passive} (WIP)</div>`:''}</div>`+
+  el.innerHTML=`<div class="hd">${portrait(u.key,u.star)}<div><b>${u.T.n} ${'★'.repeat(u.star)}</b><br><span style="color:${CLSCOL[u.T.cls[0]]}">${u.T.cls.join(' · ')}</span></div></div><div>❤ ${s.hp} · ⚔ ${s.atk} · дальність ${u.T.rng}<div class="ab"><b>${u.T.ab}</b> — ${u.T.abd}${u.T.forge&&!u.T.qReady?' · Не підключено до бою':''}</div>${u.T.forge?`<div class="meta">${u.T.origin} · ${u.T.passive} (WIP)</div>`:''}</div>`+
     (u.team==='p'&&!u.illusion&&state.phase==='prep'?`<button class="sell" id="bSell">Продати<br>+${sellValue(u)}💰</button>`:'');
   const b=$('bSell');if(b)b.onclick=()=>sell(u);
 }
@@ -58,7 +58,7 @@ export function setShop(open){
   if(state.shopOpen===open)return;
   state.shopOpen=open;
   document.body.classList.toggle('shop-open',open);
-  $('bShop').setAttribute('aria-expanded',open);
+  $('bShop').setAttribute('aria-expanded',open);$('shopwrap').setAttribute('aria-hidden',String(!open));$('shopwrap').inert=!open;
   syncShopOffset();   // дошку не чіпаємо: магазин лише накриває сцену
 }
 export function refreshRoster(){
@@ -74,7 +74,7 @@ export function refreshRoster(){
 export function refreshHUD(){refreshRoster();
   $('cGold').textContent=`💰 ${state.gold}`;$('gBadge').textContent=state.gold;$('cHp').textContent=`❤ ${state.hp}`;
   updateRoundChip();$('cBoard').textContent=`Поле ${boardCount()}/${cap()}`;
-  $('bRoll').disabled=state.phase==='over'||state.gold<2;
+  $('bRoll').disabled=state.phase==='over'||(!state.freeRoll&&state.gold<2);$('bRoll').textContent=state.freeRoll?'Оновити · БЕЗКОШТОВНО':'Оновити · 2';
 }
 /** У портреті магазин висувається над нижніми панелями, а не поверх них. */
 export function syncShopOffset(){
@@ -91,7 +91,10 @@ $('bShop').onclick=()=>{if(state.phase!=='over'||state.shopOpen)setShop(!state.s
 $('bXP').onclick=buyXP;
 $('bLock').onclick=()=>{if(state.phase==='over')return;state.shopLocked=!state.shopLocked;refreshRoster();};
 $('bReady').onclick=()=>{if(state.phase==='prep'){setShop(false);startBattle();}};
-$('bRoll').onclick=()=>{if(state.phase==='over'||state.gold<2)return;state.gold-=2;rollShop();refreshAll();};
+$('bRoll').onclick=()=>{if(state.phase==='over'||(!state.freeRoll&&state.gold<2))return;if(state.freeRoll)state.freeRoll=false;else state.gold-=2;rollShop();refreshAll();};
+$('bCloseShop').onclick=()=>setShop(false);
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName||'')||state.phase==='over')return;if(e.code==='Space'){e.preventDefault();setShop(!state.shopOpen);}else if(e.code==='Escape'&&state.shopOpen){e.preventDefault();setShop(false);}else if(state.shopOpen&&/^[1-5]$/.test(e.key)){e.preventDefault();buy(Number(e.key)-1);}else if(state.shopOpen&&e.code==='KeyQ'){e.preventDefault();$('bLock').click();}});
+canvas.addEventListener('pointerdown',()=>{if(state.shopOpen)setShop(false);});
 
 /* ───────── вибір на сцені ───────── */
 export const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();

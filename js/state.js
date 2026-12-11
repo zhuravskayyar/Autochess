@@ -5,7 +5,7 @@ import {buildMesh,createUnit,destroyMesh} from './heroes.js';
 import {refreshAll,renderShop} from './ui.js';
 import {$,GY,pick,rnd,toast} from './util.js';
 
-export const state={phase:'prep',enemies:[],summons:[],zones:[],battleUnits:[],enemyMult:1,night:false,gold:5,hp:100,shopLocked:false,round:1,shop:[],bench:Array(8).fill(null),board:Array.from({length:8},()=>Array(8).fill(null)),selected:null,inspect:null,units:[],prepT:30,shopOpen:false};
+export const state={phase:'prep',enemies:[],summons:[],zones:[],battleUnits:[],enemyMult:1,night:false,gold:5,hp:100,shopLocked:false,freeRoll:false,round:1,shop:[],bench:Array(8).fill(null),board:Array.from({length:8},()=>Array(8).fill(null)),selected:null,inspect:null,units:[],prepT:30,shopOpen:false};
 export const allUnits=()=>state.units.concat(state.enemies,state.summons);
 export const cap=()=>human()?.level||1;
 export const boardCount=()=>state.units.filter(u=>u.slot.kind==='board').length;

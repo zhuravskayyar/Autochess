@@ -12,21 +12,26 @@ export function forgeRig(u){
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  let clip='idle',clock=0,acc=0,variant=0,prevAtk=0,prevCast=0,death=false;
  const durations=Object.fromEntries(rt.clips.map(c=>[c,rt.duration(c,u.star)]));
- function sample(showFx=true){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});const world=new Map(s.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));
-  for(const {mesh,parts} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(!j)return;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);mesh.setMatrixAt(i,tmp);});mesh.instanceMatrix.needsUpdate=true;}
+ const idleBounds=new THREE.Box3(),partBounds=new THREE.Box3(),unitBox=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
+ const hidden=(part,j)=>!j||(part.j==='Pie'&&j.elements[13]<-1);
+ function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});const world=new Map(s.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));
+  for(const {mesh,parts} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);mesh.setMatrixAt(i,tmp);if(measure)idleBounds.union(partBounds.copy(unitBox).applyMatrix4(tmp));});mesh.instanceMatrix.needsUpdate=true;}
   const particles=showFx&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
- sample(false);
- // Derive scale and ground offset from the native idle geometry instead of assuming all rigs use the same units.
- const bounds=new THREE.Box3();for(const {mesh} of batches){mesh.computeBoundingBox();bounds.union(mesh.boundingBox);}
- const height=Math.max(.1,bounds.max.y-bounds.min.y),scale=1.16/height;root.scale.setScalar(scale);root.position.y=-bounds.min.y*scale;
+ sample(false,true);
+ // All sizes are measured from visible idle geometry, not stowed props or effects.
+ // One cell is 1 world unit. Broad beasts/groups may span at most 2 cells including gear.
+ const size=idleBounds.getSize(new THREE.Vector3()),rank=1+.035*(u.star-1);
+ const scale=Math.min(1.34*rank/Math.max(.1,size.y),2.05*rank/Math.max(.1,size.x,size.z));
+ root.scale.setScalar(scale);root.position.y=-idleBounds.min.y*scale;
+ const height=size.y*scale;
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
    if(cast>prevCast+.2){set('cast');clock=0;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
    prevAtk=atk;prevCast=cast;clock+=dt*(clip==='attack'?Math.max(1,u.T.as*(durations.attack||1)):1);u.atkT=Math.max(0,atk-dt*3.4);u.castT=Math.max(0,cast-dt*1.5);
   }acc+=dt;if(acc<1/24)return;acc=0;sample();}
  function reset(){clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
- function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4});}}
+ function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4});}}
  function dispose(){for(const {mesh} of batches){mesh.material.dispose();mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
- return {root,update,reset,shatter,dispose,height:1.16};
+ return {root,update,reset,shatter,dispose,height};
 }
