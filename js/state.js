@@ -1,12 +1,13 @@
+import {human,shopFor,release,copies,gainXP} from './match.js';
 import {KEYS,TYPES,sellValue} from './data.js';
 import {P,burst,flashLight,ring,shake} from './fx.js';
 import {buildMesh,createUnit,destroyMesh} from './heroes.js';
 import {refreshAll,renderShop} from './ui.js';
 import {$,GY,pick,rnd,toast} from './util.js';
 
-export const state={phase:'prep',enemies:[],battleUnits:[],enemyMult:1,night:false,gold:10,hp:30,round:1,shop:[],bench:Array(8).fill(null),board:Array.from({length:8},()=>Array(8).fill(null)),selected:null,inspect:null,units:[],prepT:30,shopOpen:false};
+export const state={phase:'prep',enemies:[],battleUnits:[],enemyMult:1,night:false,gold:5,hp:100,shopLocked:false,round:1,shop:[],bench:Array(8).fill(null),board:Array.from({length:8},()=>Array(8).fill(null)),selected:null,inspect:null,units:[],prepT:30,shopOpen:false};
 export const allUnits=()=>state.units.concat(state.enemies);
-export const cap=()=>Math.min(10,2+state.round);
+export const cap=()=>human()?.level||1;
 export const boardCount=()=>state.units.filter(u=>u.slot.kind==='board').length;
 export const occ=t=>t.kind==='board'?state.board[t.x][t.z]:state.bench[t.i];
 export function setOcc(t,u){if(t.kind==='board')state.board[t.x][t.z]=u;else state.bench[t.i]=u;if(u){u.slot=t;snap(u);}}
@@ -60,13 +61,8 @@ export function checkMerges(){
         again=true;break;
       }}}
 }
-export function randType(){
-  // ваги з gdd.md, розділ 9: ціна 5 — вага 1 з раунду 9 (тестова міграція)
-  const w={1:6,2:5,3:state.round>=3?3:0,4:state.round>=6?2:0,5:state.round>=9?1:0},pool=[];
-  for(const k of KEYS)for(let i=0;i<w[TYPES[k].cost];i++)pool.push(k);
-  return pick(pool);
-}
-export function rollShop(){state.shop=Array.from({length:5},randType);renderShop();}
+export function rollShop(){state.shop=shopFor(human(),state.shop);renderShop();}
+export function buyXP(){if(state.phase==='over'||state.gold<5||human().level>=10)return;state.gold-=5;gainXP(human(),5);refreshAll();}
 export function buy(i){
   if(state.phase==='over')return;const k=state.shop[i];if(!k)return;const T=TYPES[k];
   if(state.gold<T.cost){toast('Не вистачає золота');return;}
@@ -79,4 +75,4 @@ export function buy(i){
   if(state.phase==='prep')checkMerges();
   refreshAll();
 }
-export function sell(u){if(state.phase!=='prep')return;state.gold+=sellValue(u);burst({x:u.px,y:GY+.6,z:u.pz},['#ffd23f','#ffffff'],18,3,.09,.7,4);removeUnit(u);refreshAll();}
+export function sell(u){if(state.phase!=='prep')return;state.gold+=sellValue(u);release(u.key,copies(u));burst({x:u.px,y:GY+.6,z:u.pz},['#ffd23f','#ffffff'],18,3,.09,.7,4);removeUnit(u);refreshAll();}

@@ -1,3 +1,4 @@
+import {forgeRig} from './forge-render.js';
 import * as THREE from 'three';
 import {TYPES} from './data.js';
 import {BOX,PL,bx,camera,scene} from './scene.js';
@@ -98,9 +99,10 @@ const STARX={
 
 export function buildMesh(u){
   const T=u.T,g=new THREE.Group(),body=new THREE.Group();g.add(body);
-  u.parts=[];
+  u.parts=[];u.forge=null;
+  if(T.forge){try{u.forge=forgeRig(u);if(u.forge)body.add(u.forge.root);}catch(e){console.error('Forge rig fallback',u.key,e);}}
   const rigged=u.key==='mavka'&&!!MV;   // скелетна модель замість блокової
-  const add=(par,w,h,d,x,y,z,c,o={})=>{if(rigged)return null;const m=bx(par,w,h,d,x,y,z,c,o);m.userData.unit=u;u.parts.push(m);return m;};
+  const add=(par,w,h,d,x,y,z,c,o={})=>{if(rigged||u.forge)return null;const m=bx(par,w,h,d,x,y,z,c,o);m.userData.unit=u;u.parts.push(m);return m;};
   const piv=(par,x,y,z)=>{const p=new THREE.Group();p.position.set(x,y,z);par.add(p);return p;};
   const chest=piv(body,0,CHY,0),head=piv(chest,0,HDY-CHY,0);
   const legL=piv(body,-.11,KNY*2,0),legR=piv(body,.11,KNY*2,0);
@@ -178,6 +180,7 @@ export function buildMesh(u){
   // матеріали, створені саме для цього героя: їх можна звільняти, кешовані з scene.js — ні
   u.own=[u.bar.hpBg.material,u.bar.hp.material,u.bar.mBg.material,u.bar.m.material,
     ...u.bar.stars.map(s=>s.material)];
+  if(u.forge)u.hgt=u.forge.height*sc;
   if(rigged)u.own.push(...u.rig.mats);
   g.rotation.y=u.team==='p'?Math.PI:0;
   u.mesh=g;scene.add(g);scene.add(b);
@@ -188,6 +191,7 @@ export function createUnit(key,star,team){
   buildMesh(u);return u;
 }
 export function destroyMesh(u){
+  if(u.forge){u.forge.dispose();u.forge=null;}
   scene.remove(u.mesh);scene.remove(u.bar.group);
   if(u.own){for(const m of u.own)m.dispose();u.own=null;}
 }
@@ -197,11 +201,13 @@ const AN=u=>u.an||(u.an={yawV:0,lagY:0,ph:u.id*1.9,spd:0,lean:0,leanV:0,hurt:0,h
 export function resetPose(u){
   u.dying=0;u.dyingK=0;u.hurt=0;u.cheer=0;u.atkT=0;u.castT=0;
   const a=AN(u);a.yawV=0;a.lagY=0;a.spd=0;a.lean=0;a.leanV=0;a.hurt=0;a.hurtV=0;
+  if(u.forge)u.forge.reset();
   if(u.rig&&MV)MV.reset(u);
 }
 export const DIE_T=.34;   // скільки тіло падає, перш ніж розсипатись на кубики
 /** Розсипає героя на кубики за місцем, де його частини опинились у кадрі смерті. */
 export function shatterUnit(u){
+  if(u.forge)u.forge.shatter();
   u.mesh.updateMatrixWorld(true);
   const v=new THREE.Vector3();
   for(const m of u.parts){
@@ -300,7 +306,7 @@ export function animUnits(dt,t){
     an.yawV+=(angDiff(u.mesh.rotation.y,u.face)*110-an.yawV*18)*dt;
     an.yawV=clamp(an.yawV,-14,14);
     u.mesh.rotation.y+=an.yawV*dt;
-    if(u.rig)MV.animate(u,dt,t);else animBox(u,dt,t,an);
+    if(u.forge)u.forge.update(dt);else if(u.rig)MV.animate(u,dt,t);else animBox(u,dt,t,an);
     if(u.flash>0)u.flash=Math.max(0,u.flash-dt*5);
     for(const m of u.mats)m.emissive.setScalar(u.flash*.8);
     const b=u.bar;b.group.position.set(u.px,GY+u.hgt+.2+(u.jy||0),u.pz);b.group.quaternion.copy(camera.quaternion);

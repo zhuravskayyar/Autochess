@@ -1,3 +1,4 @@
+import {assets} from './forge-assets.js';
 
 
 export const CLSCOL={'Воїн':'#ff6b4a','Мисливець':'#7bd34a','Дух':'#58e0b0','Чаклун':'#a98bff','Звір':'#ff9d3a'};
@@ -12,8 +13,14 @@ export const TYPES={
  volkhv:{n:'Волхв',cls:['Чаклун'],cost:3,hp:440,atk:45,rng:3.6,as:.75,spd:1.6,mana:70,skin:'#e8b88a',shirt:'#e9e4d0',pants:'#2c3f8f',ab:'Грім Перуна',abd:'три удари блискавки по ворогах'},
  zmey:{n:'Змій Горинич',cls:['Звір','Чаклун'],cost:4,hp:950,atk:62,rng:3.2,as:.7,spd:1.5,mana:80,skin:'#4a9a52',shirt:'#3d8a45',pants:'#2e6b36',ab:'Вогняне дихання',abd:'випалює все полум’ям перед собою'}
 };
+// Imported stats are provisional values from Forge exports, not approved GDD balance.
+const nativeSkills=new Set(['vovkulaka','zmey','bull','fox']);
+for(const [id,{meta:m}] of Object.entries(assets)){
+ const cls=m.class.split(' / ');for(const c of cls)if(!CLSCOL[c])CLSCOL[c]='#b8a47a';
+ TYPES[id]={n:m.name,cls,cost:m.price,hp:m.hp[0],atk:m.atk[0],hpStars:m.hp,atkStars:m.atk,rng:m.range,as:m.as,spd:m.move,mana:m.mana,skin:m.colors[0],shirt:m.colors[1],pants:m.colors[2],ab:m.q,abd:m.qt,forge:true,origin:m.origin,passive:m.p,passiveText:m.pt,qReady:nativeSkills.has(id)};
+}
 export const KEYS=Object.keys(TYPES);
-export const stats=(u,m=1)=>({hp:Math.round(u.T.hp*Math.pow(1.8,u.star-1)*m),atk:Math.round(u.T.atk*Math.pow(1.65,u.star-1)*m)});
+export const stats=(u,m=1)=>({hp:Math.round((u.T.hpStars?.[u.star-1]??u.T.hp*Math.pow(1.8,u.star-1))*m),atk:Math.round((u.T.atkStars?.[u.star-1]??u.T.atk*Math.pow(1.65,u.star-1))*m)});
 export const sellValue=u=>u.T.cost*(u.star===1?1:u.star===2?3:9);
 export const synCalc=list=>{const sets={};for(const u of list)for(const c of u.T.cls)(sets[c]||(sets[c]=new Set())).add(u.key);
   const res={};for(const c in sets){const n=sets[c].size;res[c]={n,lvl:n>=3?2:n>=2?1:0};}return res;};
