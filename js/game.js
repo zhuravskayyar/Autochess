@@ -1,45 +1,33 @@
 import {bflies,cancelEnd,clearProjs} from './battle.js';
-import {KEYS,TYPES} from './data.js';
-import {MV,createUnit,destroyMesh} from './heroes.js';
+import {createUnit,destroyMesh,resetPose} from './heroes.js';
 import {clearTimers} from './fx.js';
 import {scene} from './scene.js';
-import {allUnits,autoArrange,checkMerges,rollShop,snap,state} from './state.js';
-import {refreshAll} from './ui.js';
-import {$,pick,toast} from './util.js';
+import {allUnits,checkMerges,rollShop,snap,state} from './state.js';
+import {refreshAll,setShop} from './ui.js';
+import {initMatch,match,human,alive,prepBots,pairRound,botBoard,income,gainXP,advanceBots} from './match.js';
+import {$,toast} from './util.js';
 
-export function nextRound(win){
-  for(const u of state.enemies)destroyMesh(u);state.enemies=[];state.battleUnits=[];clearProjs();
-  for(const b of bflies)scene.remove(b.g);bflies.length=0;
-  if(state.hp<=0){showEnd(false);return;}
-  if(win&&state.round>=12){showEnd(true);return;}
-  state.gold+=5+(win?1:0)+Math.min(3,Math.floor(state.gold/10));
-  state.round++;
-  for(const u of state.units){u.alive=true;u.mesh.visible=true;u.bar.group.visible=true;u.castT=0;u.atkT=0;u.moving=0;u.stun=0;u.jump=null;u.kb=null;u.dot=null;u.flash=0;u.lock=0;if(u.rig)MV.reset(u);snap(u);u.face=Math.PI;u.mesh.rotation.y=Math.PI;}
-  state.phase='prep';state.prepT=30;for(const u of state.units)u.benched=false;checkMerges();autoArrange();spawnEnemies();rollShop();refreshAll();toast(`Раунд ${state.round}`);
+function clearEnemies(){for(const u of [...state.enemies,...state.summons])destroyMesh(u);state.enemies=[];state.summons=[];state.zones=[];state.battleUnits=[];clearProjs();clearTimers();for(const b of bflies)scene.remove(b.g);bflies.length=0;}
+export function nextRound(){
+ clearEnemies();const p=human();if(p.hp<=0){showEnd(false);return;}if(alive().length===1){showEnd(true);return;}
+ state.gold=Math.min(100,state.gold+income(p));p.gold=state.gold;gainXP(p,1);advanceBots();state.round++;
+ for(const u of state.units){u.alive=true;u.mesh.visible=true;u.bar.group.visible=true;u.moving=0;u.stun=0;u.jump=null;u.kb=null;u.dot=null;u.flash=0;u.lock=0;u.banish=0;u.rooted=0;resetPose(u);snap(u);u.face=Math.PI;u.mesh.rotation.y=Math.PI;}
+ state.phase='prep';state.prepT=30;checkMerges();if(!state.shopLocked)rollShop();prepBots(state.round);pairRound();refreshAll();toast('Раунд '+state.round);
 }
 export function spawnEnemies(){
-  const r=state.round;state.enemyMult=1+.07*(r-1);
-  const n=Math.min(10,1+Math.ceil(r*.9)+(r>6?1:0)),mc=Math.min(4,1+Math.floor((r+1)/3));
-  const pool=KEYS.filter(k=>TYPES[k].cost<=mc),cells=[];
-  for(let x=0;x<8;x++)for(let z=0;z<4;z++)cells.push([x,z]);
-  cells.sort(()=>Math.random()-.5);
-  for(let i=0;i<n;i++){
-    const star=r>=8&&Math.random()<.25?3:r>=4&&Math.random()<.3?2:1;
-    const u=createUnit(pick(pool),star,'e');u.slot={kind:'board',x:cells[i][0],z:cells[i][1]};snap(u);u.face=0;u.mesh.rotation.y=0;state.enemies.push(u);
-  }
+ state.enemyMult=1;const o=match.opponent;if(!o)return;
+ const roster=botBoard(o);let front=0,back=0;
+ for(const entry of roster){const ranged=entry.T.rng>=2.5,i=ranged?back++:front++,x=(i+2+o.id)%8,z=ranged?Math.floor(i/8):3-Math.floor(i/8);const u=createUnit(entry.key,entry.star,'e');u.slot={kind:'board',x,z};snap(u);u.face=0;u.mesh.rotation.y=0;state.enemies.push(u);}
 }
 export function showEnd(win){
-  state.phase='over';$('endT').textContent=win?'Перемога! 🏆':'Гру завершено';
-  $('endP').textContent=win?'Ти пройшов усі 12 раундів. Слов’янські землі врятовано.':`Ти дійшов до раунду ${state.round}. Спробуєш ще раз?`;
-  $('end').hidden=false;
+ state.phase='over';$('endT').textContent=win?'Перемога!':'Гру завершено';
+ $('endP').textContent=(win?'1':human().place||alive().length+1)+' місце · раунд '+state.round;
+ $('end').hidden=false;refreshAll();
 }
 export function newGame(){
-  cancelEnd();clearTimers();
-  for(const u of allUnits())destroyMesh(u);
-  state.units=[];state.enemies=[];state.battleUnits=[];clearProjs();
-  state.bench=Array(8).fill(null);state.board=Array.from({length:8},()=>Array(8).fill(null));
-  Object.assign(state,{gold:12,hp:30,round:1,selected:null,inspect:null,streak:0,prepT:30});
-  for(const b of bflies)scene.remove(b.g);bflies.length=0;
-  state.phase='prep';for(const u of state.units)u.benched=false;autoArrange();spawnEnemies();rollShop();$('end').hidden=true;refreshAll();
+ cancelEnd();clearTimers();for(const u of state.units)destroyMesh(u);clearEnemies();
+ state.units=[];state.shop=[];state.bench=Array(8).fill(null);state.board=Array.from({length:8},()=>Array(8).fill(null));
+ initMatch();Object.assign(state,{gold:5,hp:100,round:1,selected:null,inspect:null,streak:0,prepT:30,shopLocked:false,phase:'prep'});
+ rollShop();prepBots(1);pairRound();$('end').hidden=true;setShop(true);refreshAll();
 }
 $('bAgain').onclick=newGame;

@@ -1,3 +1,6 @@
+import {match,human,xpNeed,ODDS} from './match.js';
+import {startBattle} from './battle.js';
+import {buyXP} from './state.js';
 import * as THREE from 'three';
 import {tileMeshes} from './board.js';
 import {fitView} from './camera.js';
@@ -16,16 +19,16 @@ export function renderShop(){
 }
 export function renderSyn(){
   const res=synCalc(state.units.filter(u=>u.slot.kind==='board'));
-  $('syn').innerHTML=Object.keys(res).map(c=>{const r=res[c],nx=r.n<2?2:3;
-    return`<span class="sc${r.lvl?' on':''}" style="--c:${CLSCOL[c]}" title="${SYNDESC[c]}">${c} ${r.n}/${nx} ${r.lvl?SYNDESC[c]:''}</span>`;}).join('');
+  $('syn').innerHTML=Object.keys(res).map(c=>{const r=res[c],nx=r.n<2?2:3,ready=!!SYNDESC[c];
+    return`<span class="sc${r.lvl&&ready?' on':''}" style="--c:${CLSCOL[c]}" title="${SYNDESC[c]||'Бойовий бонус ще не реалізовано'}">${c} ${r.n}/${nx} ${r.lvl&&ready?SYNDESC[c]:!ready?' · WIP':''}</span>`;}).join('');
 }
 export function renderInfo(){
   const u=state.selected||state.inspect,el=$('info');
   if(!u){el.hidden=true;return;}
   const s=stats(u,u.team==='e'?state.enemyMult:1);
   el.hidden=false;
-  el.innerHTML=`<div class="hd"><i class="av" style="${avStyle(u.T)}"></i><div><b>${u.T.n} ${'★'.repeat(u.star)}</b><br><span style="color:${CLSCOL[u.T.cls[0]]}">${u.T.cls.join(' · ')}</span></div></div><div>❤ ${s.hp} · ⚔ ${s.atk} · дальність ${u.T.rng}<div class="ab"><b>${u.T.ab}</b> — ${u.T.abd}</div></div>`+
-    (u.team==='p'&&state.phase==='prep'?`<button class="sell" id="bSell">Продати<br>+${sellValue(u)}💰</button>`:'');
+  el.innerHTML=`<div class="hd"><i class="av" style="${avStyle(u.T)}"></i><div><b>${u.T.n} ${'★'.repeat(u.star)}</b><br><span style="color:${CLSCOL[u.T.cls[0]]}">${u.T.cls.join(' · ')}</span></div></div><div>❤ ${s.hp} · ⚔ ${s.atk} · дальність ${u.T.rng}<div class="ab"><b>${u.T.ab}</b> — ${u.T.abd}${u.T.forge&&!u.T.qReady?' · Не підключено до бою':''}</div>${u.T.forge?`<div class="meta">${u.T.origin} · ${u.T.passive} (WIP)</div>`:''}</div>`+
+    (u.team==='p'&&!u.illusion&&state.phase==='prep'?`<button class="sell" id="bSell">Продати<br>+${sellValue(u)}💰</button>`:'');
   const b=$('bSell');if(b)b.onclick=()=>sell(u);
 }
 const D={ptr:null,u:null,x:0,y:0,t:0,on:false,tile:null};   // стан натискання / перетягування
@@ -43,7 +46,7 @@ export function paintTiles(){
     m.material.emissive.setHex(e);}
 }
 export function roundText(){
-  const base=`Раунд ${state.round}/12`;
+  const base=`РАУНД ${state.round} · ${state.phase==='prep'?'Підготовка':state.phase==='battle'?'Бій':state.phase==='over'?'Фінал':'Підсумок'}`;
   if(state.phase!=='prep')return base;
   const s=Math.max(0,Math.ceil(state.prepT));
   return `${base} · 0:${s<10?'0'+s:s}`;
@@ -58,7 +61,17 @@ export function setShop(open){
   $('bShop').setAttribute('aria-expanded',open);
   syncShopOffset();   // дошку не чіпаємо: магазин лише накриває сцену
 }
-export function refreshHUD(){
+export function refreshRoster(){
+ const p=human();if(!p)return;
+ $('roster').innerHTML=[...match.players].sort((a,b)=>b.hp-a.hp||a.id-b.id).map((q,i)=>`<div class="rankrow${q.id===0?' self':''}${q.id===match.opponent?.id?' opponent':''}${q.hp===0?' out':''}"><span class="ranknum">${i+1}</span><div class="rankdetail"><div><strong>${q.name}</strong><small>Рів. ${q.level}</small></div><i><em style="width:${q.hp}%"></em></i></div><b>${q.hp}</b></div>`).join('');
+ $('enemyName').textContent=match.opponent?'Суперник: '+match.opponent.name:'—';
+ $('cLevel').textContent='Рів. '+p.level+' · '+(p.level===10?'MAX':p.xp+'/'+xpNeed(p)+' XP');
+ $('shopOdds').textContent='Шанси за ціною: '+ODDS[p.level-1].map((x,i)=>(i+1)+' · '+x+'%').join(' / ');
+ $('bXP').disabled=state.phase==='over'||state.gold<5||p.level>=10;
+ $('bLock').textContent=state.shopLocked?'Замкнено':'Замок';$('bLock').setAttribute('aria-pressed',String(state.shopLocked));
+ $('bReady').disabled=state.phase!=='prep';
+}
+export function refreshHUD(){refreshRoster();
   $('cGold').textContent=`💰 ${state.gold}`;$('gBadge').textContent=state.gold;$('cHp').textContent=`❤ ${state.hp}`;
   updateRoundChip();$('cBoard').textContent=`Поле ${boardCount()}/${cap()}`;
   $('bRoll').disabled=state.phase==='over'||state.gold<2;
@@ -75,6 +88,9 @@ export function refreshAll(){refreshHUD();renderShop();renderSyn();renderInfo();
 addEventListener('resize',()=>{syncShopOffset();});
 $('shop').addEventListener('click',e=>{const c=e.target.closest('.card');if(c&&c.dataset.i!=null)buy(+c.dataset.i);});
 $('bShop').onclick=()=>{if(state.phase!=='over'||state.shopOpen)setShop(!state.shopOpen);};
+$('bXP').onclick=buyXP;
+$('bLock').onclick=()=>{if(state.phase==='over')return;state.shopLocked=!state.shopLocked;refreshRoster();};
+$('bReady').onclick=()=>{if(state.phase==='prep'){setShop(false);startBattle();}};
 $('bRoll').onclick=()=>{if(state.phase==='over'||state.gold<2)return;state.gold-=2;rollShop();refreshAll();};
 
 /* ───────── вибір на сцені ───────── */
@@ -93,7 +109,7 @@ export function onTap(h){
   if(!h){state.selected=null;state.inspect=null;refreshAll();return;}
   if(h.unit){
     const u=h.unit;
-    if(u.team==='e'||state.phase!=='prep'){state.selected=null;state.inspect=u;refreshAll();return;}
+    if(u.team==='e'||u.illusion||state.phase!=='prep'){state.selected=null;state.inspect=u;refreshAll();return;}
     state.selected=state.selected===u?null:u;state.inspect=null;refreshAll();return;
   }
   state.selected=null;state.inspect=null;refreshAll();

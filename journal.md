@@ -138,3 +138,12 @@
 **до** цієї зміни, тож `AGENTS.md` і журналу в нього немає. Наступні сеанси
 отримають їх одразу.
 
+
+
+## 2026-12-11 — ChatGPT: Forge roster and local eight-seat match foundation
+
+- Imported 15 exact model Git blobs plus shared runtime c95744eb23fe-r3 from Character Forge commit 49e98e523bcbf37a942ec9703647ddd66f723ab2, and their ability metadata. Kept Claude's Mavka and legacy characters. Runtime uses instanced meshes; ordinary imported particles use rounded geometry, death debris remains cubic. No Vercel changes.
+- Replaced 30-HP twelve-wave survival with eight local participants (human + seven bots), 100 HP, persistent bot armies, pairs and ghost fights, elimination standings, XP, shared pool, shop lock, level-based shop and interest. Starting level 3, 5 gold; income 7 and interest cap 3 follow Valve's December 18, 2019 Standard flow. Surviving hero damage uses floor(1+(tier+2*(star-1))/3) plus floor(round/10). XP thresholds follow the October 24, 2019 cumulative XP curve. Shop odds are provisional level-based values, not the complete final patch table; tiers without inventory are skipped. The visible board keeps the existing battle engine; offscreen fights use a basic-attack simulation, not full parity. No online service, items, commander draft or complete alliance/passive logic yet.
+- Imported provisional stat arrays, not approved balance. Existing Qs for wolf and dragon plus Fox/Bull metadata mechanics are connected; other imported Qs visibly marked pending. Fox illusion parameters are provisional from export. New origin/class effects not represented as active. GDD TBDs remain unapproved.
+- Removed fixed victory at round 12 and randomized stat inflation; removed automatic bench deployment at round transition so placement stays player-controlled. Preserved original board and village. Added compact responsive match HUD and economy controls. Export runtime does not include latest studio-only heroes and fixes. Browser render/performance not verified in this connector-only environment. No npm/build/CI changes.
+- Sources: https://store.steampowered.com/oldnews/?appgroupname=Dota+Underlords&appids=1046930&enddate=1577865600&feed=steam_community_announcements ; https://store.steampowered.com/news/posts/?appids=1046930&enddate=1572065617&feed=steam_community_announcements .

@@ -1,8 +1,9 @@
+import {match,human,settle,damage} from './match.js';
 import * as THREE from 'three';
 import {CLSCOL,TYPES,modsFrom,stats,synCalc} from './data.js';
 import {P,burst,flashLight,ftext,later,ring,rise,shake} from './fx.js';
-import {nextRound} from './game.js';
-import {MV} from './heroes.js';
+import {nextRound,spawnEnemies} from './game.js';
+import {DIE_T,MV,resetPose,createUnit} from './heroes.js';
 import {BOX,scene} from './scene.js';
 import {state} from './state.js';
 import {refreshAll,refreshHUD} from './ui.js';
@@ -16,29 +17,29 @@ export function cancelEnd(){if(endTimer){clearTimeout(endTimer);endTimer=null;}}
 export const CAST={};
 export const projs=[];
 export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;}
-export const foes=u=>state.battleUnits.filter(o=>o.alive&&o.team!==u.team);
-export const friends=u=>state.battleUnits.filter(o=>o.alive&&o.team===u.team);
+export const foes=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team!==u.team);
+export const friends=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team===u.team);
 export const dist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
 export const nearest=(u,l)=>{let b=null,bd=1e9;for(const o of l){const d=dist(u,o);if(d<bd){bd=d;b=o;}}return b;};
 export const here=u=>({x:u.px,y:GY+.05,z:u.pz});
 export function hit(src,t,dmg,o={}){
-  if(!t.alive)return;
+  if(!t.alive||t.banish||state.phase!=='battle')return;
   let d=Math.round(dmg);
   if(t.shield>0){const a=Math.min(t.shield,d);t.shield-=a;d-=a;}
-  t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);if(t.rig&&d>0)MV.play(t,'hit',1.6,true);
+  t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
+  if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
   const c=CLSCOL[src.T.cls[0]];
   burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
   ftext({x:t.px,y:GY+1.6*t.sc,z:t.pz},d>0?String(d):'🛡',o.spell?'#ffd23f':'#ffffff');
   if(t.hp<=0)die(t);
 }
+/* Смерть не вибух, а падіння: тіло складається DIE_T секунд, і лише потім
+   розсипається на кубики (shatterUnit у heroes.js, звідти ж і сама поза падіння). */
 export function die(u){
-  u.alive=false;u.mesh.updateMatrixWorld(true);
-  const v=new THREE.Vector3();
-  for(const m of u.parts){m.getWorldPosition(v);
-    const s=(m.scale.x+m.scale.y+m.scale.z)/3*u.sc,a=Math.atan2(v.z-u.pz,v.x-u.px)+rnd(-.6,.6),sp=rnd(1.5,4.8);
-    P(v.x,v.y,v.z,Math.cos(a)*sp,rnd(2,6.5),Math.sin(a)*sp,rnd(1.3,2.2),Math.max(.07,s*.6),m.material.color,-14,{bounce:.45});}
-  rise({x:u.px,y:GY+.4,z:u.pz},['#d6d6d6','#9a9a9a'],10,.3,1.2,.9,.2);
-  shake(.14);u.mesh.visible=false;u.bar.group.visible=false;
+  u.alive=false;u.bar.group.visible=false;
+  u.dying=DIE_T;u.dyingK=0;u.wind=null;u.jump=null;u.kb=null;u.dot=null;u.moving=0;
+  if(u.rig)MV.play(u,'hit',1.3);
+  shake(.08);
 }
 export function fireProj(src,t,dmg,kind,color,spell){
   const m=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color}));
@@ -161,29 +162,46 @@ CAST.zmey=u=>{
     if((ex*nx+ez*nz)/d>.78){hit(u,o,u.atk*2.2*u.mods.spell,{spell:true});rise({x:o.px,y:GY+.3,z:o.pz},flameCols,12,.3,3,.9,.14);}}
   flashLight(u.px+nx*2,u.pz+nz*2,'#ff9a3a',70);shake(.12);
 };
+// Exact mechanics available in the versioned export metadata. Others remain pending.
+CAST.bull=u=>{
+ const t=u.target;if(!t||!t.alive)return;const i=u.star-1;
+ t.stun=Math.max(t.stun||0,[.8,1,1.2][i]);
+ const zone={x:t.px,z:t.pz,r:[1,1.25,1.5][i],t:[2.6,2.9,3.2][i],team:u.team};
+ state.zones.push(zone);ring({x:zone.x,z:zone.z},['#b97b37','#634021'],zone.r,20,.6,.1);
+};
+CAST.fox=u=>{
+ const t=u.target;if(!t||!t.alive||t.banish||t.illusion)return;
+ t.banish=2.5;t.mesh.visible=false;t.bar.group.visible=false;t.wind=null;t.target=null;
+ later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;
+ const copy=createUnit(t.key,t.star,u.team);Object.assign(copy,{slot:{kind:'board',x:0,z:0},px:clamp(t.px+.65,-3.8,3.8),pz:t.pz,illusion:true,expires:8,alive:true,mods:{...t.mods},maxhp:t.maxhp,hp:t.maxhp,atk:t.atk*.5,mana:0,cd:0,face:t.face,retarget:0,shield:0,lock:0});
+ state.summons.push(copy);state.battleUnits.push(copy);});
+};
 export const CASTNAME=k=>TYPES[k].ab;
 
 export function startBattle(){
   if(state.phase!=='prep')return;
   // Порожнє поле більше не блокує раунд: бій іде, гравець його програє — як у референсі.
-  state.selected=null;state.inspect=null;state.phase='battle';battleT=0;
+  state.selected=null;state.inspect=null;spawnEnemies();state.phase='battle';battleT=0;state.zones=[];human().interest=Math.min(3,Math.floor(state.gold/10));
   const mine=state.units.filter(u=>u.slot.kind==='board');
   state.battleUnits=mine.concat(state.enemies);
   const sp=synCalc(mine),se=synCalc(state.enemies);
   for(const u of state.battleUnits){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
-    u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.banish=0;u.rooted=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
+    resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
   }
   refreshAll();toast('Бій!');
 }
 export function battleStep(dt){
   battleT+=dt;
+  for(const z of state.zones)z.t-=dt;state.zones=state.zones.filter(z=>z.t>0);
   for(const u of state.battleUnits){
-    if(!u.alive)continue;
-    u.moving=0;
+    if(!u.alive||u.banish)continue;
+    if(u.illusion&&(u.expires-=dt)<=0){die(u);continue;}
+    u.rooted=state.zones.some(z=>z.team!==u.team&&Math.hypot(u.px-z.x,u.pz-z.z)<=z.r);u.moving=0;
     if(u.shield>0){u.shieldT-=dt;if(u.shieldT<=0)u.shield=0;else if(Math.random()<dt*10)P(u.px+rnd(-.35,.35),GY+rnd(.3,1.2),u.pz+rnd(-.35,.35),0,.6,0,.5,.08,'#ffd23f',0);}
     if(u.dot){u.dot.t-=dt;u.dot.acc+=dt;if(u.dot.acc>=.5){u.dot.acc=0;hit(u.dot.src,u,u.dot.dps*.5);if(!u.alive)continue;}if(u.dot.t<=0)u.dot=null;
       if(u.dot&&Math.random()<dt*12)P(u.px,GY+.9,u.pz,rnd(-.4,.4),rnd(.5,1.5),rnd(-.4,.4),.5,.08,'#ff3b3b',-6);}
@@ -192,14 +210,14 @@ export function battleStep(dt){
     if(u.lock>0){u.lock-=dt;continue;}
     if(u.jump){const j=u.jump;j.t+=dt/j.dur;const k=Math.min(1,j.t);u.px=j.sx+(j.ex-j.sx)*k;u.pz=j.sz+(j.ez-j.sz)*k;u.jy=Math.sin(k*Math.PI)*2.2;u.face=Math.atan2(j.ex-j.sx,j.ez-j.sz);
       P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
-    if(!u.target||!u.target.alive||(u.retarget-=dt)<=0){u.target=nearest(u,foes(u));u.retarget=.4;}
+    if(!u.target||!u.target.alive||u.target.banish||(u.retarget-=dt)<=0){u.target=nearest(u,foes(u));u.retarget=.4;}
     const t=u.target;if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||.001;u.face=Math.atan2(dx,dz);
-    if(u.mana>=u.T.mana){u.mana=0;u.castT=1;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
+    if(!u.illusion&&CAST[u.key]&&u.mana>=u.T.mana){u.mana=0;u.castT=1;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
     if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
       u.wind.t-=dt;
       if(u.wind.t<=0){const w=u.wind;u.wind=null;
-        if(u.alive&&w.t2.alive&&state.phase==='battle'){
+        if(u.alive&&w.t2.alive&&!w.t2.banish&&state.phase==='battle'){
           if(u.T.rng<2){hit(u,w.t2,u.atk);u.px+=Math.sin(u.face)*.12;u.pz+=Math.cos(u.face)*.12;}
           else if(u.key==='mavka')fireMavkaBolt(u,w.t2);
           else fireProj(u,w.t2,u.atk,u.key==='strilets'?'arrow':'orb',u.key==='strilets'?'#ffd23f':CLSCOL[u.T.cls[0]],false);}}
@@ -209,10 +227,10 @@ export function battleStep(dt){
       if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd);u.atkT=1;u.mana=Math.min(u.T.mana,u.mana+10*u.mods.mana);
         const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
         u.wind={t:u.rig?0.4/sp:(u.T.rng<2?.16:.2),t2:t};}
-    }else{const s=u.T.spd*dt;u.px+=dx/d*s;u.pz+=dz/d*s;u.moving=1;}
+    }else if(!u.rooted){const s=u.T.spd*dt;u.px+=dx/d*s;u.pz+=dz/d*s;u.moving=1;}
   }
-  for(let i=0;i<state.battleUnits.length;i++){const a=state.battleUnits[i];if(!a.alive||a.jump)continue;
-    for(let j=i+1;j<state.battleUnits.length;j++){const b=state.battleUnits[j];if(!b.alive||b.jump)continue;
+  for(let i=0;i<state.battleUnits.length;i++){const a=state.battleUnits[i];if(!a.alive||a.jump||a.banish)continue;
+    for(let j=i+1;j<state.battleUnits.length;j++){const b=state.battleUnits[j];if(!b.alive||b.jump||b.banish)continue;
       const dx=b.px-a.px,dz=b.pz-a.pz,d=Math.hypot(dx,dz);
       if(d<.62&&d>.001){const k=(.62-d)/2/d;a.px-=dx*k;a.pz-=dz*k;b.px+=dx*k;b.pz+=dz*k;}}
     a.px=clamp(a.px,-4.2,4.2);a.pz=clamp(a.pz,-4.2,4.2);}
@@ -220,15 +238,12 @@ export function battleStep(dt){
   if(pa===0||ea===0||battleT>45)endBattle(pa,ea);
 }
 export function endBattle(pa,ea){
-  state.phase='result';
-  let win=false,text;
-  if(ea===0&&pa>0)win=true;
-  else if(pa>0&&ea>0){const hp=t=>state.battleUnits.filter(u=>u.alive&&u.team===t).reduce((s,u)=>s+u.hp/u.maxhp,0);win=hp('p')>hp('e');}
-  if(win){text='Перемога!';state.streak=(state.streak||0)+1;}
-  else{const loss=2+ea+Math.floor(state.round/3);state.hp-=loss;text=`Поразка · −${loss}❤`;state.streak=0;}
-  toast(text);
-  for(const u of state.battleUnits)if(u.alive&&(u.team==='p')===win){u.castT=1;if(u.rig)MV.play(u,'jump',.85);
-    for(let i=0;i<12;i++)P(u.px+rnd(-.4,.4),GY+1.3,u.pz+rnd(-.4,.4),rnd(-1,1),rnd(3,6),rnd(-1,1),rnd(.8,1.3),rnd(.08,.14),pick(['#ffd23f','#ff6b81','#7bd34a','#4c8dff','#ffffff']),-9);}
-  refreshHUD();
-  endTimer=setTimeout(()=>{endTimer=null;nextRound(win);},2200);
+  if(state.phase!=='battle')return;state.phase='result';
+  const winner=pa>0&&ea===0?0:ea>0&&pa===0?1:null;
+  const survivors=team=>state.battleUnits.filter(u=>u.alive&&u.team===team&&!u.illusion);
+  const mine=survivors('p'),theirs=survivors('e'),loss=winner===1?damage(theirs,state.round):0;
+  settle(winner,mine,theirs,state.round);state.hp=human().hp;state.streak=human().streak;
+  toast(winner===0?'Перемога!':winner===1?'Поразка · −'+loss+' HP':'Нічия');
+  for(const u of state.battleUnits)if(u.alive&&winner!==null&&(u.team==='p')===(winner===0)){if(u.rig)MV.play(u,'jump',.85);else u.cheer=1;}
+  refreshHUD();endTimer=setTimeout(()=>{endTimer=null;nextRound();},2200);
 }
