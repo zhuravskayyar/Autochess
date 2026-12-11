@@ -15,3 +15,6 @@ GitHub Pages source: **GitHub Actions** (Settings → Pages). The `Publish CHEES
 Each Pages deployment checks out Character Forge main and exports the patched studio roster using preinstalled Chrome and Node 22. The published `assets/forge-live/catalog.json` records the exact source SHA. For local generation run `node tools/sync-forge.mjs /path/to/character-forge/docs assets/forge-live SOURCE_SHA`. Without the generated directory, the old pinned exports remain a local fallback. No external runtime studio code executes in the game.
 
 A scheduled workflow checks the Forge SHA hourly and skips publication when unchanged; manual dispatch and main pushes also synchronize. Model and motion URLs are keyed by the source revision. The exporter validates the one-cell idle/walk footprint at all ranks.
+
+### Active roster and Domovyk
+The shop and bots use Bible-approved names only. Four retired prototype IDs are excluded while migration assets are retained. The Domovyk native Forge model replaces its local simplified fallback on a successful live sync; the original shield stats and formula remain in the game engine.

@@ -216,3 +216,7 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 - Removed bogatyr, strilets, vodyanyk and volkhv from the active TYPES registry, therefore from shared stock, both shops, bot rosters and battle spawning. Kept their legacy asset definitions and code for named future migrations.
 - Imported assets must match approved Bible names, including the three approved replacement slots; reject retired IDs even if re-exported. No new combat stats or class changes. Validator checks archived bases separately and active name eligibility.
 - Domovyk remains the sole legacy-only model in the current live roster, target of the next native Forge model pass. Existing Mavka, Vovkulaka and Zmey already use current Forge assets when available.
+
+
+### Domovyk Forge migration
+- Native Forge model committed at 07d29fac071e0eb1146a133d0fe7b3a0aa7c5a2e: 23 joints, 290/300/307 voxel parts at ★1/★2/★3, ten clips, three attack variants, amber cast effects and shared fracture. Existing base stats, class bonuses and Q formula retained; no P or star gameplay additions. Added a shared Fresnel shield shell to show actual shield duration/absorption independent of cast and other status effects. The normal Pages sync imports the new rig; no Vercel deployment. Browser visual checks and crowded-battle FPS remain unverified.

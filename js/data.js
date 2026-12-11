@@ -30,6 +30,8 @@ for(const [id,{meta:m}] of Object.entries(assets)){
  if(retiredIds.has(id)||!isBibleHero(m.name)){console.warn('Forge asset not in active Bible; excluded from pool:',id,m.name);continue;}
  const cls=m.class.split(' / ');for(const c of cls)if(!CLSCOL[c])CLSCOL[c]='#b8a47a';
  TYPES[id]={n:m.name,cls,cost:m.price,hp:m.hp[0],atk:m.atk[0],hpStars:m.hp,atkStars:m.atk,rng:m.range,as:m.as,spd:m.move,mana:m.mana,skin:m.colors[0],shirt:m.colors[1],pants:m.colors[2],ab:m.q,abd:m.qt,forge:true,melee:m.role==='melee'||m.role==='assassin',origin:m.origin,passive:m.p,passiveText:m.pt,qReady:nativeSkills.has(id)};
+ // Domovyk retains legacy combat scaling exactly; Forge is a presentation migration.
+ if(id==='domovyk'){const old=LEGACY_TYPES.domovyk;for(const k of ['hp','atk','rng','as','spd','mana','cost','cls'])TYPES[id][k]=old[k];delete TYPES[id].hpStars;delete TYPES[id].atkStars;}
 }
 export const KEYS=Object.keys(TYPES);
 export const stats=(u,m=1)=>({hp:Math.round((u.T.hpStars?.[u.star-1]??u.T.hp*Math.pow(1.8,u.star-1))*m),atk:Math.round((u.T.atkStars?.[u.star-1]??u.T.atk*Math.pow(1.65,u.star-1))*m)});
