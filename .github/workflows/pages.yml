@@ -45,7 +45,13 @@ jobs:
             fi
           fi
           echo 'publish=true' >> "$GITHUB_OUTPUT"
-          node tools/sync-forge.mjs .forge-source/docs assets/forge-live "$source_sha"
+          google-chrome --version
+          for attempt in 1 2; do
+            if node tools/sync-forge.mjs .forge-source/docs assets/forge-live "$source_sha"; then exit 0; fi
+            rm -rf assets/forge-live
+            sleep 2
+          done
+          exit 1
       - name: Validate game modules
         if: steps.sync.outputs.publish == 'true'
         shell: bash

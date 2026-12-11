@@ -20,14 +20,14 @@ const server=http.createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port+'/';
-const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,url],{stdio:['ignore','ignore','pipe']});
-chrome.stderr.on('data',x=>{if(/FATAL|ERROR.*DevTools/.test(String(x)))console.error(String(x));});
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--remote-debugging-port=9222','--remote-debugging-address=127.0.0.1','--no-first-run','--no-default-browser-check','--disable-features=Translate,MediaRouter','--user-data-dir='+profile,url],{stdio:['ignore','ignore','pipe']});
+let chromeLog='';chrome.stderr.on('data',x=>{chromeLog=(chromeLog+String(x)).slice(-16000);});chrome.on('error',e=>console.error('Chrome spawn:',e));
 const sleep=n=>new Promise(r=>setTimeout(r,n));
 let ws;
 try{
- let port;for(let i=0;i<100&&!port;i++){try{port=(await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]}catch{}if(!port)await sleep(100);}
- if(!port)throw Error('Chrome debug port unavailable');
- let tab;for(let i=0;i<100&&!tab;i++){try{tab=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(x=>x.type==='page'&&x.url.startsWith(url));}catch{}if(!tab)await sleep(100);}
+ let port;for(let i=0;i<240&&!port;i++){try{const v=await fetch('http://127.0.0.1:9222/json/version',{signal:AbortSignal.timeout(600)});if(v.ok)port=9222;}catch{}if(chrome.exitCode!==null)break;if(!port)await sleep(250);}
+ if(!port)throw Error('Chrome debug port unavailable: '+chromeLog);
+ let tab;for(let i=0;i<240&&!tab;i++){try{tab=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(x=>x.type==='page'&&x.url.startsWith(url));}catch{}if(!tab)await sleep(250);}
  if(!tab)throw Error('Studio tab missing');
  ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
  let seq=0,pending=new Map();ws.addEventListener('message',e=>{const x=JSON.parse(e.data);if(x.id&&pending.has(x.id)){pending.get(x.id)(x);pending.delete(x.id);}});
@@ -156,4 +156,4 @@ try{
  }
  await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
-}finally{ws?.close();chrome.kill();server.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
+}finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
