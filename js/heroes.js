@@ -1,4 +1,5 @@
 import {forgeRig} from './forge-render.js';
+import {updateStatusFX,STATUS_COLORS} from './status-fx.js';
 import * as THREE from 'three';
 import {TYPES} from './data.js';
 import {BOX,PL,bx,camera,scene} from './scene.js';
@@ -177,6 +178,7 @@ export function buildMesh(u){
   u.meleeReach=u.forge?.reach??Math.max(.12,Math.min(.42,T.rng*.27));
   Object.assign(u,{body,chest,head,armL,armR,legL,legR});
   u.role=u.key==='strilets'?'bow':(T.rng<2?'melee':'staff');
+  if(!u.forge&&!rigged){const clones=new Map();for(const p of u.parts){const old=p.material;if(!clones.has(old)){const m=old.clone();m.userData.baseColor=m.color.clone();clones.set(old,m);}p.material=clones.get(old);}u.statusMaterials=[...clones.values()];}else u.statusMaterials=[];
   u.mats=rigged?u.rig.mats:[...new Set(u.parts.map(p=>p.material).filter(m=>m.emissive))];
   // індикатори над головою
   const b=new THREE.Group(),mk=(w,h,c,y,ro)=>{const m=new THREE.Mesh(PL,new THREE.MeshBasicMaterial({color:c,depthTest:false,transparent:true,opacity:c===0?.6:1}));m.scale.set(w,h,1);m.position.y=y;m.renderOrder=ro;b.add(m);return m;};
@@ -186,7 +188,7 @@ export function buildMesh(u){
   // матеріали, створені саме для цього героя: їх можна звільняти, кешовані з scene.js — ні
   u.own=[u.bar.hpBg.material,u.bar.hp.material,u.bar.mBg.material,u.bar.m.material,
     ...u.bar.stars.map(s=>s.material)];
-  if(u.forge)u.hgt=u.forge.height;
+  u.own.push(...u.statusMaterials);if(u.forge)u.hgt=u.forge.height;
   if(rigged)u.own.push(...u.rig.mats);
   if(u.summonType){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#76eadc',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
   g.rotation.y=u.team==='p'?Math.PI:0;
@@ -206,7 +208,7 @@ export function destroyMesh(u){
 const AN=u=>u.an||(u.an={yawV:0,lagY:0,ph:u.id*1.9,spd:0,lean:0,leanV:0,hurt:0,hurtV:0,off:u.id*.73});
 /** Повертає героя в спокійну позу: після раунду, після смерті, після злиття. */
 export function resetPose(u){
-  u.dying=0;u.dyingK=0;u.hurt=0;u.cheer=0;u.atkT=0;u.castT=0;
+  u.statusVisual='';u.statusEmit=0;u.healFX=0;u.dying=0;u.dyingK=0;u.hurt=0;u.cheer=0;u.atkT=0;u.castT=0;
   const a=AN(u);a.yawV=0;a.lagY=0;a.spd=0;a.lean=0;a.leanV=0;a.hurt=0;a.hurtV=0;
   if(u.forge)u.forge.reset();
   if(u.rig&&MV)MV.reset(u);
@@ -304,7 +306,7 @@ export function animUnits(dt,t){
   for(const u of allUnits()){
     if(u.dying>0){
       u.dying-=dt;u.dyingK=clamp(1-u.dying/DIE_T,0,1);
-      if(u.dying<=0){u.dying=0;shatterUnit(u);continue;}
+      if(u.dying<=0){u.dying=0;if(u.summonType==='goat'){rise({x:u.px,y:GY+.2,z:u.pz},['#a1fff1','#e6fff7'],10,.22,1.3,.65,.065);u.mesh.visible=false;u.bar.group.visible=false;}else shatterUnit(u);continue;}
     }
     if(!u.mesh.visible)continue;
     const an=AN(u),sel=state.selected===u;
@@ -313,6 +315,7 @@ export function animUnits(dt,t){
     an.yawV+=(angDiff(u.mesh.rotation.y,u.face)*110-an.yawV*18)*dt;
     an.yawV=clamp(an.yawV,-14,14);
     u.mesh.rotation.y+=an.yawV*dt;
+    updateStatusFX(u,dt,t,state.phase==='battle');for(const m of u.statusMaterials||[]){m.color.copy(m.userData.baseColor);if(u.statusVisual)m.color.lerp(new THREE.Color(STATUS_COLORS[u.statusVisual]||'#fff'),.60);}
     if(u.forge)u.forge.update(dt);else if(u.rig)MV.animate(u,dt,t);else animBox(u,dt,t,an);
     if(u.flash>0)u.flash=Math.max(0,u.flash-dt*5);
     for(const m of u.mats)m.emissive.setScalar(u.flash*.8);
@@ -320,6 +323,7 @@ export function animUnits(dt,t){
     // смужки лише в тих, хто б'ється: у купленого під час бою ще немає hp/mana
     const bar=inB&&u.maxhp>0;
     for(const m of[b.hpBg,b.hp,b.mBg,b.m])m.visible=bar;
+    if(u.summonType==='goat'){b.m.visible=false;b.mBg.visible=false;for(const s of b.stars)s.visible=false;}
     if(bar){const r=clamp(u.hp/u.maxhp,0,1);b.hp.scale.x=.8*r;b.hp.position.x=-(.8-.8*r)/2;
       if(u.summonMark)u.summonMark.material.opacity=.62+.24*Math.sin(t*5+u.id);b.hp.material.color.set(u.summonType==='illusion'?'#c4a0ff':u.summonType==='goat'?'#79e5d8':u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
       const mr=u.T.mana>0?clamp(u.mana/u.T.mana,0,1):0;b.m.scale.x=.8*mr;b.m.position.x=-(.8-.8*mr)/2;}
