@@ -260,9 +260,10 @@ export function battleStep(dt){
     if(u.lock>0){u.lock-=dt;continue;}
     if(u.jump){const j=u.jump;j.t+=dt/j.dur;const k=Math.min(1,j.t);u.px=j.sx+(j.ex-j.sx)*k;u.pz=j.sz+(j.ez-j.sz)*k;u.jy=Math.sin(k*Math.PI)*2.2;u.face=Math.atan2(j.ex-j.sx,j.ez-j.sz);
       P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
+    if(u.wind&&(!u.wind.t2.alive||u.wind.t2.banish||u.wind.t2.team===u.team)){u.wind=null;u.route=null;u.replan=0;}
     const t=u.wind?.t2||chooseTarget(u,foes(u),state.battleUnits,dt);if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz;if(inRange(u,t)||u.wind)faceToward(u,Math.atan2(dx,dz));
-    if(!u.wind&&!u.summoned&&!(u.key==='fox'&&t.summoned)&&!(u.key==='goats'&&livingKids(u).length>=[2,4,6][u.star-1])&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog','goats'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){const result=CAST[u.key](u);if(result!==false){u.mana=0;u.castT=1;u.fxTarget=t;u.lock=Math.max(u.lock||0,.25);ftext({x:u.px,y:GY+u.hgt+.3,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);continue;}}
+    if(!u.wind&&!u.summoned&&!(u.key==='fox'&&t.summoned)&&!(u.key==='goats'&&livingKids(u).length>=[2,4,6][u.star-1])&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog','goats'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){u.fxTarget=t;const result=CAST[u.key](u);if(result!==false){u.mana=0;u.castT=1;u.lock=Math.max(u.lock||0,.25);ftext({x:u.px,y:GY+u.hgt+.3,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);continue;}}
     if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
       u.wind.t-=dt;
       if(u.wind.t<=0){const w=u.wind;u.wind=null;

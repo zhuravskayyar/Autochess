@@ -31,11 +31,11 @@ export function smoothFX(root,u){
    }
   }
   for(const o of commands){
-   const [kind,col,alpha,smoke]=o,b=bs[smoke?1:0];if(b.n>=CAP-6)continue;color.set(col);
-   if(kind===0||kind===3){const p=point(kind===0?o[5]:o[6]),x=o[4],y=kind===0?x:o[5],a=kind===0?right:ux,d=kind===0?up:uz;
+   const [kind,col,rawAlpha,smoke]=o,b=bs[smoke?1:0],alpha=Math.min(1,rawAlpha*(clip==='cast'?1.42:1.15)),minWidth=(clip==='cast'?.035:.018)/scale;if(b.n>=CAP-6)continue;color.set(col);
+   if(kind===0||kind===3){const p=point(kind===0?o[5]:o[6]),x=Math.max(minWidth,o[4]),y=kind===0?x:Math.max(minWidth,o[5]),a=kind===0?right:ux,d=kind===0?up:uz;
     quad(b,offset(p,a,-x,d,-y),offset(p,a,x,d,-y),offset(p,a,x,d,y),offset(p,a,-x,d,y),alpha,0);
-   }else if(kind===1){stroke(b,o[5],o[4],alpha);}
-   else if(kind===2){const p=point(o[6]),r=o[4],w=Math.max(.015,o[5]),n=32;
+   }else if(kind===1){stroke(b,o[5],Math.max(minWidth,o[4]),alpha);}
+   else if(kind===2){const p=point(o[6]),r=o[4],w=Math.max(minWidth,o[5]),n=32;
     for(let i=0;i<n;i++){const a=i*6.283185/n,c=(i+1)*6.283185/n,at=(t,d)=>[p[0]+Math.cos(t)*d,p[1],p[2]+Math.sin(t)*d];quad(b,at(a,Math.max(0,r-w)),at(c,Math.max(0,r-w)),at(c,r+w),at(a,r+w),alpha,1);}
    }
   }
