@@ -11,8 +11,9 @@ const tmp=new THREE.Matrix4(),local=new THREE.Matrix4(),p=new THREE.Vector3(),v=
 export function forgeRig(u){
  const asset=assets[u.key];if(!asset)return null;
  const rt=asset.live?bakedCharacter(asset):createCharacter(u.key,asset.model,asset.meta),root=new THREE.Group(),groups=new Map();
- for(const part of rt.parts(u.star)){const k=Math.round(Math.min(2,Math.max(0,part.em||0))*4)/4;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(part);}
- const batches=[];for(const [em,parts] of groups){const mesh=new THREE.InstancedMesh(cube,material(em),parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;root.add(mesh);const transforms=parts.map((part,i)=>{mesh.setColorAt(i,color.set(part.col));return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms});}
+ const selectedParts=rt.parts(u.star).filter(part=>u.key!=='goats'||/^G0/.test(part.j));
+ for(const part of selectedParts){const k=Math.round(Math.min(2,Math.max(0,part.em||0))*4)/4;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(part);}
+ const batches=[];for(const [em,parts] of groups){const mesh=new THREE.InstancedMesh(cube,material(em),parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;root.add(mesh);const transforms=parts.map((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(new THREE.Color(u.summonType==='illusion'?'#b18aff':'#7debdc'),.58);mesh.setColorAt(i,color);return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms});}
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  const smooth=asset.live&&!u.preview?smoothFX(root,u):null;
  let clip='idle',clock=0,acc=0,variant=0,prevAtk=0,prevCast=0,death=false;
@@ -25,13 +26,13 @@ export function forgeRig(u){
  const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
  function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});for(const j of s.joints)world.get(j.name)?.fromArray(j.matrix);
   for(const {mesh,parts,transforms} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}tmp.multiplyMatrices(j,transforms[i]);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
-  if(smooth)smooth.update(showFx?s.art:[],s.reference,clip);
+  if(smooth)smooth.update(showFx&&!(u.key==='goats'&&clip==='cast')?s.art:[],s.reference,clip);
   const particles=showFx&&!s.art?.length&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);
  // All sizes are measured from visible idle geometry, not stowed props or effects.
  // One cell is one world unit. The circumscribed horizontal idle diameter must fit even when rotated.
- const baked=asset.metrics?.[u.star];
+ const baked=u.key==='goats'?null:asset.metrics?.[u.star];
  const envelope=baked?new THREE.Box3(new THREE.Vector3().fromArray(baked.min),new THREE.Vector3().fromArray(baked.max)):idleBounds;
  const size=envelope.getSize(new THREE.Vector3()),center=envelope.getCenter(new THREE.Vector3()),rank=1+.035*(u.star-1);
  const scale=Math.min(1.34*rank/Math.max(.1,size.y),.88/Math.max(.1,Math.hypot(size.x,size.z)));
@@ -42,7 +43,7 @@ export function forgeRig(u){
  // Measure forward extension in the strike pose. Do not count offstage props or VFX.
  let attackHit=.42,reach=.24;
  const reachKey=u.key+':'+u.star;const cached=reachCache.get(reachKey);
- if(baked&&(u.T.melee??u.T.rng<2)){attackHit=baked.attackHit;reach=Math.max(.12,Math.min(.85,u.T.rng*.48,baked.peak*scale-center.z*scale-(footprint.cz+footprint.z)+.065));}else if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
+ if(baked&&(u.T.melee??u.T.rng<2)){attackHit=baked.attackHit;reach=Math.max(.12,Math.min(.85,u.T.rng*.48,baked.peak*scale-center.z*scale-(footprint.cz+footprint.z)+.065));}else if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of selectedParts){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
  reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-center.z*scale-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){refreshDurations();if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;

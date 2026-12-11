@@ -76,7 +76,9 @@ export function planRoute(u,targets,units){
 }
 export function chooseTarget(u,enemies,units,dt){
  u.replan=Math.max(0,(u.replan||0)-dt);
- const valid=t=>t&&t.alive&&!t.banish;
+ const valid=t=>t&&t.alive&&!t.banish&&t.team!==u.team;
+ if(u.forceTargetT>0){u.forceTargetT-=dt;if(valid(u.preferredTarget)&&inRange(u,u.preferredTarget)){u.target=u.preferredTarget;u.route=null;return u.target;}}
+ if(!valid(u.target)){u.target=null;u.route=null;u.replan=0;}
  if(valid(u.target)&&inRange(u,u.target)){u.route=null;u.blockedT=0;return u.target;}
  const close=enemies.filter(t=>inRange(u,t)).sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0];if(close){u.route=null;u.target=close;u.blockedT=0;return close;}
  if(u.route&&(!valid(u.route.target)||Math.hypot(u.route.target.px-u.route.tx,u.route.target.pz-u.route.tz)>.28||!u.route.points.length))u.route=null;

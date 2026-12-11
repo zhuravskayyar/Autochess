@@ -1,10 +1,10 @@
 import {match,human,settle,damage} from './match.js';
-import {isMelee,inRange,approach,faceToward,move,separate,landing,surfaceDistance,chooseTarget} from './collision.js';
+import {isMelee,inRange,approach,faceToward,move,separate,landing,surfaceDistance,chooseTarget,freeAt,radius} from './collision.js';
 import * as THREE from 'three';
 import {CLSCOL,TYPES,modsFrom,stats,synCalc} from './data.js';
 import {P,burst,flashLight,ftext,later,ring,rise,shake} from './fx.js';
 import {nextRound,spawnEnemies} from './game.js';
-import {DIE_T,MV,resetPose,createUnit} from './heroes.js';
+import {DIE_T,MV,resetPose,createUnit,destroyMesh} from './heroes.js';
 import {BOX,scene} from './scene.js';
 import {state} from './state.js';
 import {refreshAll,refreshHUD,setShop} from './ui.js';
@@ -30,6 +30,7 @@ export function hit(src,t,dmg,o={}){
   if(t.shield>0){const a=Math.min(t.shield,d);t.shield-=a;d-=a;}
   if(t.key==='hedgehog'){const toward=Math.atan2(src.px-t.px,src.pz-t.pz),delta=Math.abs(Math.atan2(Math.sin(toward-t.face),Math.cos(toward-t.face))),i=t.star-1;if(delta>Math.PI*2/3){d=Math.round(d*(1-[.2,.3,.4][i]));t.backDamage=(t.backDamage||0)+d;if(t.backDamage>=t.maxhp*.2){t.backDamage-=t.maxhp*.2;later(0,()=>{if(t.alive&&state.phase==='battle')CAST.hedgehog(t);});}}else if(delta>Math.PI/3)d=Math.round(d*(1-[.1,.15,.2][i]));}
   if(t.lifeUntil>battleT)d=Math.min(d,Math.max(0,t.hp-1));else if(d>=t.hp){const saver=friends(t).find(v=>v.key==='magpie'&&!v.lifeUsed);if(saver){saver.lifeUsed=true;t.lifeUntil=battleT+5;d=Math.max(0,t.hp-1);ring(here(t),['#f5d378','#60f5aa'],.7,30,.8,.06);ftext({x:t.px,y:GY+t.hgt+.4,z:t.pz},'Хрест життя','#aaffc8');}}
+  if(d>=t.hp&&t.key==='goats'&&!t.summoned&&t.star>=2&&!t.goatSaved){const guard=state.summons.find(v=>v.alive&&v.summonType==='goat'&&v.owner===t);if(guard){t.goatSaved=true;die(guard);d=Math.max(0,t.hp-1);}}
   t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
   if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
   const c=CLSCOL[src.T.cls[0]];
@@ -40,7 +41,8 @@ export function hit(src,t,dmg,o={}){
 /* Смерть не вибух, а падіння: тіло складається DIE_T секунд, і лише потім
    розсипається на кубики (shatterUnit у heroes.js, звідти ж і сама поза падіння). */
 export function die(u,noCaustic=false){
-  u.alive=false;u.bar.group.visible=false;
+  if(!u.alive)return;u.alive=false;u.bar.group.visible=false;u.route=null;
+  if(u.summonType==='illusion'&&u.owner?.star===3){for(const e of foes(u))if(dist(u,e)<1.2){e.route=null;e.target=null;e.replan=0;}ring(here(u),['#a78bfa','#d8b4fe'],1.2,18,.5,.065);}
   if(u.caustic&&u.caustic.until>battleT&&!noCaustic){const owner=u.caustic.owner;u.caustic=null;ring(here(u),['#c8d86a','#e9c789'],1,24,.5,.08);for(const v of foes(owner))if(v!==u&&dist(u,v)<=1)hit(owner,v,owner.atk*1.2,{spell:true,noCaustic:true});}
   u.dying=DIE_T;u.dyingK=0;u.wind=null;u.jump=null;u.kb=null;u.dot=null;u.moving=0;
   if(u.rig)MV.play(u,'hit',1.3);
@@ -174,13 +176,31 @@ CAST.bull=u=>{
  const zone={x:t.px,z:t.pz,r:[1,1.25,1.5][i],t:[2.6,2.9,3.2][i],team:u.team};
  state.zones.push(zone);ring({x:zone.x,z:zone.z},['#b97b37','#634021'],zone.r,20,.6,.1);
 };
+// Summons are real combat actors, not geometry attached to the caster.
+function spawnCombat(owner,source,type,hp,atk){
+ const unit=createUnit(source.key,source.star,owner.team,false,{summonType:type});
+ const min=radius(unit)+radius(source)+.04;let spot=null;
+ for(const extra of [0,.16,.34,.58,.86,1.18,1.6,2.1,2.7]){for(let i=0;i<24;i++){const a=i*Math.PI/12+owner.id*.73,d=min+extra,x=source.px+Math.sin(a)*d,z=source.pz+Math.cos(a)*d;if(Math.abs(x)>4-radius(unit)||Math.abs(z)>4-radius(unit)||!freeAt(unit,x,z,state.battleUnits))continue;spot={x,z};break;}if(spot)break;}
+ if(!spot){destroyMesh(unit);return null;}
+ Object.assign(unit,{slot:{kind:'board',x:0,z:0},px:spot.x,pz:spot.z,owner,summoned:true,illusion:type==='illusion',expires:type==='illusion'?8:Infinity,alive:true,mods:{...source.mods},maxhp:Math.max(1,Math.round(hp)),hp:Math.max(1,Math.round(hp)),atk,baseAtk:atk,mana:0,cd:.05,face:source.face,retarget:0,shield:0,shieldT:0,lock:0,stun:0,rooted:false,banish:0,wind:null,jump:null,kb:null,dot:null,route:null,replan:0,blockedT:0,target:null});
+ unit.mesh.position.set(unit.px,GY,unit.pz);unit.mesh.rotation.y=unit.face;
+ state.summons.push(unit);state.battleUnits.push(unit);
+ for(const enemy of foes(unit)){if(dist(enemy,unit)<=dist(enemy,enemy.target||enemy)+.35||!enemy.target?.alive||enemy.target.banish){enemy.target=null;enemy.route=null;enemy.replan=0;}}
+ const cols=type==='illusion'?['#a78bfa','#c4b5fd','#f5e9ff']:['#78e6d5','#d8fff3'];ring(here(unit),cols,.55,16,.55,.055);rise(here(unit),cols,9,.25,1.3,.65,.065);
+ return unit;
+}
 CAST.fox=u=>{
- const t=u.target;if(!t||!t.alive||t.banish||t.illusion)return;
- t.banish=2.5;t.mesh.visible=false;t.bar.group.visible=false;t.wind=null;t.target=null;
- later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;
- const copy=createUnit(t.key,t.star,u.team);Object.assign(copy,{slot:{kind:'board',x:0,z:0},px:clamp(t.px+.65,-3.8,3.8),pz:t.pz,illusion:true,expires:8,alive:true,mods:{...t.mods},maxhp:t.maxhp,hp:t.maxhp,atk:t.atk*.5,mana:0,cd:0,face:t.face,retarget:0,shield:0,lock:0});
- state.summons.push(copy);state.battleUnits.push(copy);});
+ const t=u.target;if(!t||!t.alive||t.banish||t.summoned)return false;
+ t.banish=2.5;t.astralFX=0;t.mesh.visible=false;t.bar.group.visible=false;t.wind=null;t.target=null;t.route=null;t.moving=0;
+ for(const v of state.battleUnits)if(v.target===t){v.target=null;v.route=null;v.replan=0;if(v.wind?.t2===t)v.wind=null;}
+ ring(here(t),['#8b5cf6','#e9d5ff'],.85,24,.75,.085);rise(here(t),['#7c3aed','#c084fc'],18,.35,1.6,1.1,.07);
+ later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;t.replan=0;t.cd=Math.max(0,t.cd||0);
+ const copy=spawnCombat(u,t,'illusion',t.maxhp,t.atk*.5);if(copy){copy.target=t;copy.preferredTarget=t;copy.forceTargetT=1.1;ftext({x:copy.px,y:GY+copy.hgt+.4,z:copy.pz},'ІЛЮЗІЯ','#d8b4fe');}
+ ring(here(t),['#a78bfa','#e9d5ff'],.75,22,.55,.07);});
 };
+const livingKids=u=>state.summons.filter(v=>v.alive&&v.summonType==='goat'&&v.owner===u);
+function summonKids(u,count,revive=false){const i=u.star-1;let made=0;for(let k=0;k<count;k++){const kid=spawnCombat(u,u,'goat',u.maxhp*(revive?.3:.5),u.baseAtk*[.33,.36,.4][i]);if(kid)made++;else break;}return made;}
+CAST.goats=u=>{const n=[2,4,6][u.star-1]-livingKids(u).length;if(n<=0)return false;return summonKids(u,n)>0;};
 
 CAST.magpie=u=>{
  const i=u.star-1,all=friends(u),first=all.filter(v=>dist(u,v)<=u.T.rng).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0]||u,chain=[first],seen=new Set(),max=[3,4,5][i];u.fxTarget=first;
@@ -215,7 +235,7 @@ export function startBattle(){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
     u.banish=0;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
-    u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
+    u.baseAtk=u.atk;u.goatSaved=false;u.goatRevived=false;u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
     resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
   }
@@ -225,7 +245,9 @@ export function battleStep(dt){
   battleT+=dt;
   for(const z of state.zones)z.t-=dt;state.zones=state.zones.filter(z=>z.t>0);
   for(const u of state.battleUnits){
-    if(!u.alive||u.banish)continue;
+    if(!u.alive)continue;
+    if(u.banish){u.astralFX=(u.astralFX||0)+dt;if(u.astralFX>.23){u.astralFX=0;ring(here(u),['#8b5cf6','#c084fc'],.55,9,.38,.045);}continue;}
+    if(u.key==='goats'&&!u.summoned){const kids=livingKids(u);u.atk=u.baseAtk*(1+kids.length*[.06,.08,.10][u.star-1]);if(u.star===3&&!u.goatRevived&&state.summons.filter(v=>v.owner===u&&v.summonType==='goat'&&!v.alive).length>=2){if(summonKids(u,Math.min(2,6-kids.length),true)>0)u.goatRevived=true;}}
     if(u.illusion&&(u.expires-=dt)<=0){die(u);continue;}
     u.rooted=state.zones.some(z=>z.team!==u.team&&Math.hypot(u.px-z.x,u.pz-z.z)<=z.r);u.moving=0;
     if(u.caustic?.until>battleT&&Math.random()<dt*12)P(u.px+rnd(-.19,.19),GY+.15,u.pz+rnd(-.19,.19),0,.45,0,.4,.06,'#b4ce55',0);
@@ -240,7 +262,7 @@ export function battleStep(dt){
       P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
     const t=u.wind?.t2||chooseTarget(u,foes(u),state.battleUnits,dt);if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz;if(inRange(u,t)||u.wind)faceToward(u,Math.atan2(dx,dz));
-    if(!u.wind&&!u.illusion&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){u.mana=0;u.castT=1;u.fxTarget=t;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
+    if(!u.wind&&!u.summoned&&!(u.key==='fox'&&t.summoned)&&!(u.key==='goats'&&livingKids(u).length>=[2,4,6][u.star-1])&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog','goats'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){const result=CAST[u.key](u);if(result!==false){u.mana=0;u.castT=1;u.fxTarget=t;u.lock=Math.max(u.lock||0,.25);ftext({x:u.px,y:GY+u.hgt+.3,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);continue;}}
     if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
       u.wind.t-=dt;
       if(u.wind.t<=0){const w=u.wind;u.wind=null;
@@ -268,7 +290,7 @@ export function battleStep(dt){
 export function endBattle(pa,ea){
   if(state.phase!=='battle')return;setShop(false);state.phase='result';
   const winner=pa>0&&ea===0?0:ea>0&&pa===0?1:null;
-  const survivors=team=>state.battleUnits.filter(u=>u.alive&&u.team===team&&!u.illusion);
+  const survivors=team=>state.battleUnits.filter(u=>u.alive&&u.team===team&&!u.summoned);
   const mine=survivors('p'),theirs=survivors('e'),loss=winner===1?damage(theirs,state.round):0;
   settle(winner,mine,theirs,state.round);state.hp=human().hp;state.streak=human().streak;
   toast(winner===0?'Перемога!':winner===1?'Поразка · −'+loss+' HP':'Нічия');

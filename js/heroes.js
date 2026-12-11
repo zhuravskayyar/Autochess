@@ -188,17 +188,18 @@ export function buildMesh(u){
     ...u.bar.stars.map(s=>s.material)];
   if(u.forge)u.hgt=u.forge.height;
   if(rigged)u.own.push(...u.rig.mats);
+  if(u.summonType){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#76eadc',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
   g.rotation.y=u.team==='p'?Math.PI:0;
   u.mesh=g;if(!u.preview){scene.add(g);scene.add(b);}
   resetPose(u);
 }
-export function createUnit(key,star,team,preview=false){
-  const u={id:preview?0:++uid,preview,key,T:TYPES[key],star,team,px:0,pz:0,face:team==='p'?Math.PI:0,alive:true,flash:0,mods:{hp:1,atk:1,aspd:1,mana:1,spell:1},slot:null};
+export function createUnit(key,star,team,preview=false,extra={}){
+  const u={id:preview?0:++uid,preview,key,T:TYPES[key],star,team,px:0,pz:0,face:team==='p'?Math.PI:0,alive:true,flash:0,mods:{hp:1,atk:1,aspd:1,mana:1,spell:1},slot:null,...extra};
   buildMesh(u);return u;
 }
 export function destroyMesh(u){
   if(u.forge){u.forge.dispose();u.forge=null;}
-  scene.remove(u.mesh);scene.remove(u.bar.group);
+  u.summonMark?.geometry.dispose();scene.remove(u.mesh);scene.remove(u.bar.group);
   if(u.own){for(const m of u.own)m.dispose();u.own=null;}
 }
 /* стан процедурної анімації: пружини повороту, нахилу й віддачі живуть між кадрами */
@@ -320,7 +321,7 @@ export function animUnits(dt,t){
     const bar=inB&&u.maxhp>0;
     for(const m of[b.hpBg,b.hp,b.mBg,b.m])m.visible=bar;
     if(bar){const r=clamp(u.hp/u.maxhp,0,1);b.hp.scale.x=.8*r;b.hp.position.x=-(.8-.8*r)/2;
-      b.hp.material.color.set(u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
+      if(u.summonMark)u.summonMark.material.opacity=.62+.24*Math.sin(t*5+u.id);b.hp.material.color.set(u.summonType==='illusion'?'#c4a0ff':u.summonType==='goat'?'#79e5d8':u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
       const mr=u.T.mana>0?clamp(u.mana/u.T.mana,0,1):0;b.m.scale.x=.8*mr;b.m.position.x=-(.8-.8*mr)/2;}
   }
 }
