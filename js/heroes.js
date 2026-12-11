@@ -194,7 +194,7 @@ export function buildMesh(u){
     ...u.bar.stars.map(s=>s.material)];
   u.own.push(...u.statusMaterials);if(u.forge)u.hgt=u.forge.height;
   if(rigged)u.own.push(...u.rig.mats);
-  if(u.summonType){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#b5ddff',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
+  if(u.summonType&&u.summonType!=='chick'){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#b5ddff',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
   g.rotation.y=u.team==='p'?Math.PI:0;
   u.mesh=g;if(!u.preview){scene.add(g);scene.add(b);}
   resetPose(u);

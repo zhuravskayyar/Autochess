@@ -5,6 +5,7 @@ import {createCharacter} from '../assets/forge/runtime.mjs';
 import {P} from './fx.js';
 import {bakedCharacter} from './forge-baked.js';
 import {smoothFX} from './smooth-fx.js';
+import {chickRig} from './chick-rig.js';
 import {STATUS_COLORS} from './status-fx.js';
 import {spectralMaterial,SUMMON_PALETTE} from './summon-style.js';
 const reachCache=new Map(),materials=new Map();
@@ -12,6 +13,7 @@ function material(em){if(!materials.has(em))materials.set(em,new THREE.MeshStand
 const cube=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,6,4);
 const tmp=new THREE.Matrix4(),local=new THREE.Matrix4(),p=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion(),color=new THREE.Color();
 export function forgeRig(u){
+ if(u.summonType==='chick')return chickRig(u);
  const asset=assets[u.key];if(!asset)return null;
  const rt=asset.live?bakedCharacter(asset):createCharacter(u.key,asset.model,asset.meta),root=new THREE.Group(),groups=new Map();
  const selectedParts=rt.parts(u.star).filter(part=>u.key!=='goats'||/^G0/.test(part.j));

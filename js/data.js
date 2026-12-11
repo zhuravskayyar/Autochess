@@ -25,7 +25,7 @@ export const isBibleHero=name=>approvedNames.has(normalize(name));
 const retiredIds=new Set(['bogatyr','strilets','vodyanyk','volkhv']);
 export const TYPES=Object.fromEntries(Object.entries(LEGACY_TYPES).filter(([id,t])=>!retiredIds.has(id)&&isBibleHero(t.n)));
 // Imported stats are provisional values from Forge exports, not approved GDD balance.
-const nativeSkills=new Set(['vovkulaka','zmey','bull','fox','mavka','magpie','crayfish','hedgehog','goats','masha','domovyk']);
+const nativeSkills=new Set(['vovkulaka','zmey','bull','fox','mavka','magpie','crayfish','hedgehog','goats','masha','domovyk','ivasyk','mouse','hare','frog','kolobok','ramrider','sirko','duckhealer','kotsky','ryaba','greywolf']);
 for(const [id,{meta:m}] of Object.entries(assets)){
  if(retiredIds.has(id)||!isBibleHero(m.name)){console.warn('Forge asset not in active Bible; excluded from pool:',id,m.name);continue;}
  const cls=m.class.split(' / ');for(const c of cls)if(!CLSCOL[c])CLSCOL[c]='#b8a47a';
