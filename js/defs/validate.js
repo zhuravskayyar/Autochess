@@ -4,7 +4,7 @@
 import {CLASSES} from './classes.js';
 import {ORIGINS} from './origins.js';
 import {HEROES, HERO_IDS, COST_PLAN} from './heroes.js';
-import {TYPES, CLSCOL} from '../data.js';
+import {TYPES, LEGACY_TYPES, KEYS, isBibleHero, CLSCOL} from '../data.js';
 
 const err = [], warn = [], ok = [];
 const fail = m => err.push(m);
@@ -72,18 +72,21 @@ reach(ORIGINS, orgN, 'походження');
 for (const id of HERO_IDS) {
   const l = HEROES[id].legacy;
   if (!l) continue;
-  if (!TYPES[l.asset]) fail(`${id}: посилається на асет «${l.asset}», якого немає в js/data.js`);
+  if (!LEGACY_TYPES[l.asset] && !TYPES[l.asset]) fail(`${id}: посилається на асет «${l.asset}», якого немає в js/data.js`);
   if (l.keepId && id !== l.asset) fail(`${id}: GDD велить зберегти старий id «${l.asset}»`);
 }
 for (const k of Object.keys(TYPES)) {
-  const used = HERO_IDS.some(id => HEROES[id].legacy && HEROES[id].legacy.asset === k);
+  const used = isBibleHero(TYPES[k].n);
   if (!used) warn.push(`асет «${k}» (${TYPES[k].n}) не закріплений за жодним героєм нового ростеру`);
 }
+
+for (const k of KEYS) if (!isBibleHero(TYPES[k].n) || ['bogatyr','strilets','vodyanyk','volkhv'].includes(k)) fail(`непогоджений активний герой ${k}`);
+pass(`активний ростер: ${KEYS.length} героїв Біблії; архівні ID виключено`);
 
 /* 6. Числа: де вони є, а де їх ще немає */
 const withBase = HERO_IDS.filter(id => HEROES[id].base);
 for (const id of withBase) {
-  const b = HEROES[id].base, t = TYPES[HEROES[id].legacy && HEROES[id].legacy.asset];
+  const b = HEROES[id].base, t = LEGACY_TYPES[HEROES[id].legacy && HEROES[id].legacy.asset];
   if (!t) continue;
   for (const f of ['hp', 'atk', 'rng', 'as', 'spd', 'mana'])
     if (b[f] !== t[f]) fail(`${id}.base.${f} = ${b[f]}, а в js/data.js ${t[f]}`);

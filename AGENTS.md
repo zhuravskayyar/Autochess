@@ -64,3 +64,8 @@
 
 - Усі основні герої ★1–★3 використовують спільне масштабування `js/unit-size.mjs`: цільова висота 1,02 клітинки, максимум горизонтального діаметра 0,96 клітинки, невеликий приріст за ранг; пропорції моделі не спотворюються. Широкі звірі заповнюють доступну площу, а високі люди не домінують над ними. Призови можуть зберігати погоджений окремий розмір. Перевіряти idle/walk та всі напрями.
 - Обводка фактичного силуету всіх юнітів на полі, включно з призовами й legacy-моделями; без контурів окремих вокселів, VFX або UI. Перевіряти при різних кутах камери, перекритті та масових боях.
+
+## Active roster policy (12.12.2026)
+
+- Only approved Bible heroes may enter the shared shop pool, bots, board and portraits. `bogatyr`, `strilets`, `vodyanyk`, `volkhv` are archived migration assets, not playable units. Keep the source code/assets for future named Bible heroes; no automatic renaming or stat migration.
+- Prefer the current Character Forge model/animation/VFX for each approved ID. Replace simplified legacy rigs in Forge, not by building more generic block templates. Domovyk is the first remaining legacy-only hero to replace; retain existing Q and approved base statistics. Do not equate imported clips with implemented gameplay.
