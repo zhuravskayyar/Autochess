@@ -76,14 +76,43 @@ try{
    }
    return {model,meta,idle,ranks};
  };
+
+ // Compute size envelopes and contact frames offline, before gameplay ever constructs a rig.
+ // A 0.94 tile circumscribed diameter fits the idle and walk geometry at every sampled frame and yaw.
+ function measure(a,rank){
+  const joints=new Map(a.model.joints.map((j,i)=>[j.n,i])),parts=a.model.parts.filter(p=>rank>=p.st[0]&&rank<=p.st[1]);
+  const tracks=a.ranks[rank],span=joints.size*12;
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],firstMin=min.slice(),firstMax=max.slice();
+  function bounds(track,frame,lo,hi){
+   const b=Buffer.from(track.frames,'base64'),off=frame*span*2;
+   for(const p of parts){
+    const j=joints.get(p.j);if(j===undefined)throw Error('Missing joint '+p.j);
+    const start=off+j*24,read=k=>b.readInt16LE(start+k*2)/(k<9?8192:512);
+    if(p.j==='Pie'&&read(10)<-1)continue;
+    for(let k=0;k<3;k++){
+     const x=read(k),y=read(k+3),z=read(k+6),c=x*p.c[0]+y*p.c[1]+z*p.c[2]+read(k+9),h=(Math.abs(x)*p.s[0]+Math.abs(y)*p.s[1]+Math.abs(z)*p.s[2])*.5;
+     lo[k]=Math.min(lo[k],c-h);hi[k]=Math.max(hi[k],c+h);
+    }
+   }
+  }
+  bounds(tracks.idle,0,firstMin,firstMax);
+  for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max);}
+  const dims=max.map((v,i)=>v-min[i]),scale=Math.min(1.34*(1+.035*(rank-1))/Math.max(.1,dims[1]),.94/Math.max(.1,Math.hypot(dims[0],dims[2])));
+  if(!Number.isFinite(scale)||scale<=0||Math.hypot(dims[0],dims[2])*scale>.940001)throw Error('Cell fit failed '+rank);
+  let peak=-Infinity,attackHit=.42;const t=tracks.attack1;
+  for(let i=0;i<t.n;i++){const fraction=i/(t.n-1);if(fraction<.16||fraction>.74)continue;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];bounds(t,i,lo,hi);if(hi[2]>peak){peak=hi[2];attackHit=fraction;}}
+  if(!Number.isFinite(peak))peak=firstMax[2];
+  return {min,max,ground:firstMin[1],peak,attackHit,durations:Object.fromEntries(Object.entries(tracks).map(([k,v])=>[k,v.duration])),diameter:Math.hypot(dims[0],dims[2])*scale};
+ }
  for(const hero of ids){
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null});
-  await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle}));
+  const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank)]));
+  await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints');
  }
  await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,heroes:catalog}));
- console.log('Synchronized',catalog.length,'heroes from',revision);
+ console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}

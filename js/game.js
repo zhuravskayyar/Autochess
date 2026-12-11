@@ -1,5 +1,7 @@
 import {bflies,cancelEnd,clearProjs} from './battle.js';
 import {isMelee,freeAt} from './collision.js';
+import {assets} from './forge-assets.js';
+import {prefetchMotion} from './forge-baked.js';
 import {createUnit,destroyMesh,resetPose} from './heroes.js';
 import {clearTimers} from './fx.js';
 import {scene} from './scene.js';
@@ -8,12 +10,13 @@ import {refreshAll,setShop} from './ui.js';
 import {initMatch,match,human,alive,prepBots,pairRound,botBoard,income,gainXP,advanceBots} from './match.js';
 import {$,toast} from './util.js';
 
+function prefetchOpponent(){if(match.opponent)for(const u of botBoard(match.opponent))prefetchMotion(assets[u.key]);}
 function clearEnemies(){for(const u of [...state.enemies,...state.summons])destroyMesh(u);state.enemies=[];state.summons=[];state.zones=[];state.battleUnits=[];clearProjs();clearTimers();for(const b of bflies)scene.remove(b.g);bflies.length=0;}
 export function nextRound(){
  clearEnemies();const p=human();if(p.hp<=0){showEnd(false);return;}if(alive().length===1){showEnd(true);return;}
  state.gold=Math.min(100,state.gold+income(p));p.gold=state.gold;gainXP(p,1);advanceBots();state.round++;
  for(const u of state.units){u.alive=true;u.mesh.visible=true;u.bar.group.visible=true;u.moving=0;u.stun=0;u.jump=null;u.kb=null;u.dot=null;u.flash=0;u.lock=0;u.banish=0;u.rooted=0;resetPose(u);snap(u);u.face=Math.PI;u.mesh.rotation.y=Math.PI;}
- state.phase='prep';state.prepT=30;state.freeRoll=p.last==='loss';checkMerges();if(!state.shopLocked)rollShop();else state.shopLocked=false;prepBots(state.round);pairRound();setShop(true);refreshAll();toast('Раунд '+state.round);
+ state.phase='prep';state.prepT=30;state.freeRoll=p.last==='loss';checkMerges();if(!state.shopLocked)rollShop();else state.shopLocked=false;prepBots(state.round);pairRound();prefetchOpponent();setShop(true);refreshAll();toast('Раунд '+state.round);
 }
 export function spawnEnemies(){
  state.enemyMult=1;const o=match.opponent;if(!o)return;
@@ -30,6 +33,6 @@ export function newGame(){
  cancelEnd();clearTimers();for(const u of state.units)destroyMesh(u);clearEnemies();
  state.units=[];state.shop=[];state.bench=Array(8).fill(null);state.board=Array.from({length:8},()=>Array(8).fill(null));
  initMatch();Object.assign(state,{gold:5,hp:100,round:1,selected:null,inspect:null,streak:0,prepT:30,shopLocked:false,freeRoll:false,phase:'prep'});
- rollShop();prepBots(1);pairRound();$('end').hidden=true;setShop(true);refreshAll();
+ rollShop();prepBots(1);pairRound();prefetchOpponent();$('end').hidden=true;setShop(true);refreshAll();
 }
 $('bAgain').onclick=newGame;

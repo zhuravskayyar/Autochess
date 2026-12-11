@@ -19,25 +19,27 @@ export function forgeRig(u){
  function refreshDurations(){if(asset.live&&!motionReady&&asset.motion){motionReady=true;for(const c of rt.clips)durations[c]=rt.duration(c,u.star);}}
  const idleBounds=new THREE.Box3(),partBounds=new THREE.Box3(),unitBox=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
  const hidden=(part,j)=>!j||(part.j==='Pie'&&j.elements[13]<-1);
- const physicalBounds=new THREE.Box3();
+ const physicalBounds=new THREE.Box3(),world=new Map(asset.model.joints.map(j=>[j.n,new THREE.Matrix4()]));
  const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
- function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});const world=new Map(s.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));
+ function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});for(const j of s.joints)world.get(j.name)?.fromArray(j.matrix);
   for(const {mesh,parts,transforms} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}tmp.multiplyMatrices(j,transforms[i]);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
   const particles=showFx&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);
  // All sizes are measured from visible idle geometry, not stowed props or effects.
  // One cell is one world unit. The circumscribed horizontal idle diameter must fit even when rotated.
- const size=idleBounds.getSize(new THREE.Vector3()),center=idleBounds.getCenter(new THREE.Vector3()),rank=1+.035*(u.star-1);
+ const baked=asset.metrics?.[u.star];
+ const envelope=baked?new THREE.Box3(new THREE.Vector3().fromArray(baked.min),new THREE.Vector3().fromArray(baked.max)):idleBounds;
+ const size=envelope.getSize(new THREE.Vector3()),center=envelope.getCenter(new THREE.Vector3()),rank=1+.035*(u.star-1);
  const scale=Math.min(1.34*rank/Math.max(.1,size.y),.94/Math.max(.1,Math.hypot(size.x,size.z)));
- root.scale.setScalar(scale);root.position.set(-center.x*scale,-idleBounds.min.y*scale,-center.z*scale);
+ root.scale.setScalar(scale);root.position.set(-center.x*scale,-(baked?.ground??idleBounds.min.y)*scale,-center.z*scale);
  const height=size.y*scale;
  const physical=physicalBounds.isEmpty()?idleBounds:physicalBounds,cs=physical.getSize(new THREE.Vector3()),cc=physical.getCenter(new THREE.Vector3());
  const footprint={x:Math.max(.13,cs.x*scale/2),z:Math.max(.13,cs.z*scale/2),cx:(cc.x-center.x)*scale,cz:(cc.z-center.z)*scale};
  // Measure forward extension in the strike pose. Do not count offstage props or VFX.
  let attackHit=.42,reach=.24;
  const reachKey=u.key+':'+u.star;const cached=reachCache.get(reachKey);
- if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
+ if(baked&&(u.T.melee??u.T.rng<2)){attackHit=baked.attackHit;reach=Math.max(.12,Math.min(.85,u.T.rng*.48,baked.peak*scale-center.z*scale-(footprint.cz+footprint.z)+.065));}else if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
  reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-center.z*scale-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){refreshDurations();if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
