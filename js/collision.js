@@ -93,7 +93,7 @@ export function approach(u,t,dt,units){
  if(goal&&Math.hypot(goal.x-u.px,goal.z-u.pz)<.035){u.route.points.shift();goal=u.route.points[0];}
  if(!goal){const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||1,rr=attackDistance(u,t)-.018;goal={x:t.px-dx/d*rr,z:t.pz-dz/d*rr};}
  const dx=goal.x-u.px,dz=goal.z-u.pz,d=Math.hypot(dx,dz);if(d<EPS)return 0;
- const step=Math.min(d,u.T.spd*dt),mx=dx/d*step,mz=dz/d*step;
+ const step=Math.min(d,u.T.spd*dt*(u.slowT>0?.72:1)),mx=dx/d*step,mz=dz/d*step;
  const oldX=u.px,oldZ=u.pz;let moved=move(u,mx,mz,units);
  if(moved<step*.30){
   // Move around a transient blocker instead of endlessly pushing into it.
