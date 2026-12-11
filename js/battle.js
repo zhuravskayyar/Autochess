@@ -189,7 +189,7 @@ export function startBattle(){
   for(const u of state.battleUnits){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
-    u.banish=0;u.rooted=0;u.blockedT=0;u.avoidSide=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.banish=0;u.rooted=0;u.blockedT=0;u.avoidSide=0;u.route=null;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
     resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
@@ -211,8 +211,8 @@ export function battleStep(dt){
     if(u.lock>0){u.lock-=dt;continue;}
     if(u.jump){const j=u.jump;j.t+=dt/j.dur;const k=Math.min(1,j.t);u.px=j.sx+(j.ex-j.sx)*k;u.pz=j.sz+(j.ez-j.sz)*k;u.jy=Math.sin(k*Math.PI)*2.2;u.face=Math.atan2(j.ex-j.sx,j.ez-j.sz);
       P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
-    if(!u.target||!u.target.alive||u.target.banish){u.target=nearest(u,foes(u));u.blockedT=0;}
-    else if((u.blockedT||0)>.65&&!u.wind){const choices=foes(u).filter(v=>v!==u.target);const alt=choices.filter(v=>inRange(u,v)).sort((a,b)=>surfaceDistance(u,a)-surfaceDistance(u,b))[0]||nearest(u,choices);if(alt)u.target=alt;u.blockedT=0;u.avoidSide=-(u.avoidSide||1);}
+    if(!u.target||!u.target.alive||u.target.banish){u.target=nearest(u,foes(u));u.blockedT=0;u.route=null;}
+    else if((u.blockedT||0)>.65&&!u.wind){const choices=foes(u).filter(v=>v!==u.target);const alt=choices.filter(v=>inRange(u,v)).sort((a,b)=>surfaceDistance(u,a)-surfaceDistance(u,b))[0]||nearest(u,choices);if(alt){u.target=alt;u.route=null;}u.blockedT=0;u.avoidSide=-(u.avoidSide||1);}
     const t=u.target;if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz,d=Math.hypot(dx,dz)||.001;faceToward(u,Math.atan2(dx,dz),state.battleUnits);
     if(!u.wind&&!u.illusion&&CAST[u.key]&&u.mana>=u.T.mana&&(u.key==='vovkulaka'||u.key==='mavka'||u.key==='domovyk'||inRange(u,t))){u.mana=0;u.castT=1;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
@@ -229,7 +229,7 @@ export function battleStep(dt){
       continue;}
     u.cd-=dt;
     if(inRange(u,t)){
-      u.blockedT=0;
+      u.blockedT=0;u.route=null;
       if(u.cd<=0&&Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-u.face),Math.cos(Math.atan2(dx,dz)-u.face)))<.5){u.cd=1/(u.T.as*u.mods.aspd);u.atkT=1;
         const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
         const hitTime=u.forge?(u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,1/(u.T.as*u.mods.aspd)):u.rig?.4/sp:(isMelee(u)?.23:.2);

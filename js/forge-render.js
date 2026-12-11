@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {assets} from './forge-assets.js';
 import {createCharacter} from '../assets/forge/runtime.mjs';
 import {P} from './fx.js';
+const reachCache=new Map();
 const cube=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,6,4);
 const tmp=new THREE.Matrix4(),local=new THREE.Matrix4(),p=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion(),color=new THREE.Color();
 export function forgeRig(u){
@@ -31,8 +32,9 @@ export function forgeRig(u){
  const footprint={x:Math.max(.23,cs.x*scale/2),z:Math.max(.23,cs.z*scale/2),cx:cc.x*scale,cz:cc.z*scale};
  // Measure forward extension in the strike pose. Do not count offstage props or VFX.
  let attackHit=.42,reach=.24;
- if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
- reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-(footprint.cz+footprint.z)+.065));}
+ const reachKey=u.key+':'+u.star;const cached=reachCache.get(reachKey);
+ if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
+ reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
    if(cast>prevCast+.2){set('cast');clock=0;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
