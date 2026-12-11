@@ -147,3 +147,8 @@
 - Imported provisional stat arrays, not approved balance. Existing Qs for wolf and dragon plus Fox/Bull metadata mechanics are connected; other imported Qs visibly marked pending. Fox illusion parameters are provisional from export. New origin/class effects not represented as active. GDD TBDs remain unapproved.
 - Removed fixed victory at round 12 and randomized stat inflation; removed automatic bench deployment at round transition so placement stays player-controlled. Preserved original board and village. Added compact responsive match HUD and economy controls. Export runtime does not include latest studio-only heroes and fixes. Browser render/performance not verified in this connector-only environment. No npm/build/CI changes.
 - Sources: https://store.steampowered.com/oldnews/?appgroupname=Dota+Underlords&appids=1046930&enddate=1577865600&feed=steam_community_announcements ; https://store.steampowered.com/news/posts/?appids=1046930&enddate=1572065617&feed=steam_community_announcements .
+
+
+## 2026-12-11 — ChatGPT: GitHub Pages playtest deployment
+
+Merged PR #1 into main. Added a Pages deployment workflow on main pushes and manual dispatch, with syntax checks and the existing definition validator. Publishes only index.html, css, js and assets; release.json identifies the deployed commit. No npm/build or Vercel. Initial Pages source may require a repository administrator to select GitHub Actions in Settings → Pages; publication must be verified separately.
