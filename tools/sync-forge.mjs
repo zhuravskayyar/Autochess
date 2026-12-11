@@ -1,6 +1,7 @@
 // Export the actual patched studio in headless Chrome; no npm or bundled studio in game.
 // Usage: node tools/sync-forge.mjs /path/to/character-forge/docs assets/forge-live COMMIT
 import fs from 'node:fs/promises';
+import {unitScale,UNIT_DIAMETER,cornerRadiusSquared} from '../js/unit-size.mjs';
 import path from 'node:path';
 import http from 'node:http';
 import os from 'node:os';
@@ -124,31 +125,38 @@ try{
  };
 
  // Compute size envelopes and contact frames offline, before gameplay ever constructs a rig.
- // A 0.94 tile circumscribed diameter fits the idle and walk geometry at every sampled frame and yaw.
- function measure(a,rank){
-  const joints=new Map(a.model.joints.map((j,i)=>[j.n,i])),parts=a.model.parts.filter(p=>rank>=p.st[0]&&rank<=p.st[1]);
+ // Use the same one-cell sizing rule as the browser and measure the actual part envelope.
+ function measure(a,rank,hero){
+  const leaderOnly=hero==='goats';
+  const joints=new Map(a.model.joints.map((j,i)=>[j.n,i])),parts=a.model.parts.filter(p=>rank>=p.st[0]&&rank<=p.st[1]&&(!leaderOnly||/^G0/.test(p.j)));
   const tracks=a.ranks[rank],span=joints.size*12;
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],firstMin=min.slice(),firstMax=max.slice();
-  function bounds(track,frame,lo,hi){
-   const b=Buffer.from(track.frames,'base64'),off=frame*span*2;
+  const decoded=new Map();let maxR2=0;
+  function bounds(track,frame,lo,hi,center=null){
+   if(!decoded.has(track))decoded.set(track,Buffer.from(track.frames,'base64'));
+   const b=decoded.get(track),off=frame*span*2;
    for(const p of parts){
     const j=joints.get(p.j);if(j===undefined)throw Error('Missing joint '+p.j);
     const start=off+j*24,read=k=>b.readInt16LE(start+k*2)/(k<9?8192:512);
     if(p.j==='Pie'&&read(10)<-1)continue;
+    const partLo=[],partHi=[];
     for(let k=0;k<3;k++){
      const x=read(k),y=read(k+3),z=read(k+6),c=x*p.c[0]+y*p.c[1]+z*p.c[2]+read(k+9),h=(Math.abs(x)*p.s[0]+Math.abs(y)*p.s[1]+Math.abs(z)*p.s[2])*.5;
-     lo[k]=Math.min(lo[k],c-h);hi[k]=Math.max(hi[k],c+h);
+     partLo[k]=c-h;partHi[k]=c+h;lo[k]=Math.min(lo[k],c-h);hi[k]=Math.max(hi[k],c+h);
     }
+    if(center)maxR2=Math.max(maxR2,cornerRadiusSquared(partLo[0],partHi[0],partLo[2],partHi[2],center[0],center[2]));
    }
   }
   bounds(tracks.idle,0,firstMin,firstMax);
   for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max);}
-  const dims=max.map((v,i)=>v-min[i]),scale=Math.min(1.34*(1+.035*(rank-1))/Math.max(.1,dims[1]),.88/Math.max(.1,Math.hypot(dims[0],dims[2])));
-  if(!Number.isFinite(scale)||scale<=0||Math.hypot(dims[0],dims[2])*scale>.880001)throw Error('Cell fit failed '+rank);
+  const dims=max.map((v,i)=>v-min[i]),center=max.map((v,i)=>(v+min[i])*.5);
+  for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max,center);}
+  const rawDiameter=2*Math.sqrt(maxR2),scale=unitScale(dims[1],rawDiameter,rank);
+  if(!Number.isFinite(rawDiameter)||rawDiameter<=0||!Number.isFinite(scale)||scale<=0||rawDiameter*scale>UNIT_DIAMETER+1e-6)throw Error('Cell fit failed '+hero+' '+rank);
   let peak=-Infinity,attackHit=.42;const t=tracks.attack1;
   for(let i=0;i<t.n;i++){const fraction=i/(t.n-1);if(fraction<.16||fraction>.74)continue;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];bounds(t,i,lo,hi);if(hi[2]>peak){peak=hi[2];attackHit=fraction;}}
   if(!Number.isFinite(peak))peak=firstMax[2];
-  return {min,max,ground:firstMin[1],peak,attackHit,durations:Object.fromEntries(Object.entries(tracks).map(([k,v])=>[k,v.duration])),diameter:Math.hypot(dims[0],dims[2])*scale};
+  return {min,max,ground:firstMin[1],peak,attackHit,leaderOnly,rawDiameter,durations:Object.fromEntries(Object.entries(tracks).map(([k,v])=>[k,v.duration])),diameter:rawDiameter*scale};
  }
  for(const hero of ids){
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
@@ -156,7 +164,7 @@ try{
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
   if(a.fxErrors.length)console.warn('VFX capture errors',hero,JSON.stringify(a.fxErrors.slice(0,5)),'total',a.fxErrors.length);
   catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null,fxCoverage,fxErrors:a.fxErrors.length});
-  const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank)]));
+  const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank,hero)]));
   await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');

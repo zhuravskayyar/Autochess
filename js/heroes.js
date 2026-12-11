@@ -1,6 +1,7 @@
 import {forgeRig} from './forge-render.js';
 import {updateStatusFX,STATUS_COLORS} from './status-fx.js';
 import * as THREE from 'three';
+import {unitScale,cornerRadiusSquared} from './unit-size.mjs';
 import {TYPES} from './data.js';
 import {BOX,PL,bx,camera,scene} from './scene.js';
 import {allUnits,state} from './state.js';
@@ -170,11 +171,14 @@ export function buildMesh(u){
   if(rigged){u.rig=MV.build(u,body);u.parts=u.rig.parts;}
   // Forge rigs already use world-unit normalization. Legacy rigs receive the same size envelope.
   const bounds=new THREE.Box3().setFromObject(body),sz=bounds.getSize(new THREE.Vector3());
-  const rank=1+.035*(u.star-1),sc=u.forge?1:Math.min(1.34*rank/Math.max(.1,sz.y), .88/Math.max(.1,Math.hypot(sz.x,sz.z)));
-  g.scale.setScalar(sc);if(!u.forge){const center=bounds.getCenter(new THREE.Vector3());anchor.position.set(-center.x,-bounds.min.y,-center.z);}
+  const center=bounds.getCenter(new THREE.Vector3()),partBox=new THREE.Box3();
+  let diameter=0;
+  if(!u.forge){for(const p of u.parts){if(!p.isMesh)continue;partBox.setFromObject(p);diameter=Math.max(diameter,2*Math.sqrt(cornerRadiusSquared(partBox.min.x,partBox.max.x,partBox.min.z,partBox.max.z,center.x,center.z)));p.layers.enable(7);p.userData.outlineId=u.id;}}
+  const sc=u.forge?1:unitScale(sz.y,diameter||Math.hypot(sz.x,sz.z),u.star);
+  g.scale.setScalar(sc);if(!u.forge){anchor.position.set(-center.x,-bounds.min.y,-center.z);}
   u.hgt=u.forge?u.forge.height:sz.y*sc;u.sc=sc;
   u.footprint=u.forge?.footprint||{x:Math.max(.13,sz.x*sc*.5),z:Math.max(.13,sz.z*sc*.5),cx:0,cz:0};
-  u.collisionRadius=u.forge?.radius??Math.min(.44,Math.hypot(sz.x,sz.z)*sc/2);
+  u.collisionRadius=u.forge?.radius??Math.min(.48,(diameter||Math.hypot(sz.x,sz.z))*sc/2);
   u.meleeReach=u.forge?.reach??Math.max(.12,Math.min(.42,T.rng*.27));
   Object.assign(u,{body,chest,head,armL,armR,legL,legR});
   u.role=u.key==='strilets'?'bow':(T.rng<2?'melee':'staff');
