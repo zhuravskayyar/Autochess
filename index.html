@@ -13,7 +13,8 @@
 <div id="fx"></div>
 
 
-<div id="top"><span class="chip" id="cRound"></span></div>
+<section id="lobby" aria-label="Таблиця гравців"><div class="lobby-title"><span class="crest">C</span><div><strong>CHEES</strong><small>КАЗКОВИЙ АВТОБАТЛЕР</small></div></div><div class="lobby-label">УЧАСНИКИ · 8</div><div id="roster"></div></section>
+<div id="top"><div class="round-stack"><span class="chip" id="cRound"></span><span id="enemyName"></span></div><button class="chip" id="bReady">Готовий</button></div>
 <div id="rcol">
   <div id="rtop">
     <button class="chip" id="bShop" aria-label="Магазин" aria-expanded="false" title="Магазин"><span class="ic">🛒</span><i id="gBadge"></i></button>
@@ -24,11 +25,11 @@
 <div id="toast"></div>
 
 <div id="info" hidden></div>
-<div id="pstat"><span class="chip" id="cGold"></span><span class="chip" id="cHp"></span><span class="chip" id="cBoard"></span></div>
+<div id="pstat"><span class="chip" id="cGold"></span><span class="chip" id="cHp"></span><span class="chip" id="cLevel"></span><span class="chip" id="cBoard"></span></div>
 
 <div id="shopwrap">
   <div id="shop"></div>
-  <div id="act"><button class="b" id="bRoll">🔄 Оновити · 2💰</button></div>
+  <div id="shopOdds"></div><div id="act"><button class="b" id="bRoll">Оновити · 2</button><button class="b" id="bXP">+5 XP · 5</button><button class="b" id="bLock" aria-pressed="false">Замок</button></div>
 </div>
 
 <div class="ov" id="end" hidden><div class="box">

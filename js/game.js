@@ -3,11 +3,11 @@ import {createUnit,destroyMesh,resetPose} from './heroes.js';
 import {clearTimers} from './fx.js';
 import {scene} from './scene.js';
 import {allUnits,checkMerges,rollShop,snap,state} from './state.js';
-import {refreshAll} from './ui.js';
+import {refreshAll,setShop} from './ui.js';
 import {initMatch,match,human,alive,prepBots,pairRound,botBoard,income,gainXP,advanceBots} from './match.js';
 import {$,toast} from './util.js';
 
-function clearEnemies(){for(const u of state.enemies)destroyMesh(u);state.enemies=[];state.battleUnits=[];clearProjs();clearTimers();for(const b of bflies)scene.remove(b.g);bflies.length=0;}
+function clearEnemies(){for(const u of [...state.enemies,...state.summons])destroyMesh(u);state.enemies=[];state.summons=[];state.zones=[];state.battleUnits=[];clearProjs();clearTimers();for(const b of bflies)scene.remove(b.g);bflies.length=0;}
 export function nextRound(){
  clearEnemies();const p=human();if(p.hp<=0){showEnd(false);return;}if(alive().length===1){showEnd(true);return;}
  state.gold=Math.min(100,state.gold+income(p));p.gold=state.gold;gainXP(p,1);advanceBots();state.round++;
@@ -28,6 +28,6 @@ export function newGame(){
  cancelEnd();clearTimers();for(const u of state.units)destroyMesh(u);clearEnemies();
  state.units=[];state.shop=[];state.bench=Array(8).fill(null);state.board=Array.from({length:8},()=>Array(8).fill(null));
  initMatch();Object.assign(state,{gold:5,hp:100,round:1,selected:null,inspect:null,streak:0,prepT:30,shopLocked:false,phase:'prep'});
- rollShop();prepBots(1);pairRound();$('end').hidden=true;refreshAll();
+ rollShop();prepBots(1);pairRound();$('end').hidden=true;setShop(true);refreshAll();
 }
 $('bAgain').onclick=newGame;
