@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import {assets} from './forge-assets.js';
 import {createCharacter} from '../assets/forge/runtime.mjs';
 import {P} from './fx.js';
-const reachCache=new Map();
+const reachCache=new Map(),materials=new Map();
+function material(em){if(!materials.has(em))materials.set(em,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:em,roughness:.8}));return materials.get(em);}
 const cube=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,6,4);
 const tmp=new THREE.Matrix4(),local=new THREE.Matrix4(),p=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion(),color=new THREE.Color();
 export function forgeRig(u){
  const asset=assets[u.key];if(!asset)return null;
  const rt=createCharacter(u.key,asset.model,asset.meta),root=new THREE.Group(),groups=new Map();
- for(const part of rt.parts(u.star)){const k=part.col+'|'+part.em;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(part);}
- const batches=[];for(const parts of groups.values()){const a=parts[0],mat=new THREE.MeshStandardMaterial({color:a.col,emissive:a.col,emissiveIntensity:a.em||0,roughness:.8});const mesh=new THREE.InstancedMesh(cube,mat,parts.length);mesh.frustumCulled=false;mesh.userData.unit=u;root.add(mesh);batches.push({parts,mesh});}
+ for(const part of rt.parts(u.star)){const k=Math.round(Math.min(2,Math.max(0,part.em||0))*4)/4;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(part);}
+ const batches=[];for(const [em,parts] of groups){const mesh=new THREE.InstancedMesh(cube,material(em),parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;root.add(mesh);const transforms=parts.map((part,i)=>{mesh.setColorAt(i,color.set(part.col));return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms});}
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  let clip='idle',clock=0,acc=0,variant=0,prevAtk=0,prevCast=0,death=false;
  const durations=Object.fromEntries(rt.clips.map(c=>[c,rt.duration(c,u.star)]));
@@ -18,30 +19,30 @@ export function forgeRig(u){
  const physicalBounds=new THREE.Box3();
  const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
  function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});const world=new Map(s.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));
-  for(const {mesh,parts} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
+  for(const {mesh,parts,transforms} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}tmp.multiplyMatrices(j,transforms[i]);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
   const particles=showFx&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);
  // All sizes are measured from visible idle geometry, not stowed props or effects.
- // One cell is 1 world unit. Broad beasts/groups may span at most 2 cells including gear.
- const size=idleBounds.getSize(new THREE.Vector3()),rank=1+.035*(u.star-1);
- const scale=Math.min(1.34*rank/Math.max(.1,size.y),2.05*rank/Math.max(.1,size.x,size.z));
- root.scale.setScalar(scale);root.position.y=-idleBounds.min.y*scale;
+ // One cell is one world unit. The circumscribed horizontal idle diameter must fit even when rotated.
+ const size=idleBounds.getSize(new THREE.Vector3()),center=idleBounds.getCenter(new THREE.Vector3()),rank=1+.035*(u.star-1);
+ const scale=Math.min(1.34*rank/Math.max(.1,size.y),.94/Math.max(.1,Math.hypot(size.x,size.z)));
+ root.scale.setScalar(scale);root.position.set(-center.x*scale,-idleBounds.min.y*scale,-center.z*scale);
  const height=size.y*scale;
  const physical=physicalBounds.isEmpty()?idleBounds:physicalBounds,cs=physical.getSize(new THREE.Vector3()),cc=physical.getCenter(new THREE.Vector3());
- const footprint={x:Math.max(.23,cs.x*scale/2),z:Math.max(.23,cs.z*scale/2),cx:cc.x*scale,cz:cc.z*scale};
+ const footprint={x:Math.max(.13,cs.x*scale/2),z:Math.max(.13,cs.z*scale/2),cx:(cc.x-center.x)*scale,cz:(cc.z-center.z)*scale};
  // Measure forward extension in the strike pose. Do not count offstage props or VFX.
  let attackHit=.42,reach=.24;
  const reachKey=u.key+':'+u.star;const cached=reachCache.get(reachKey);
  if(cached){({attackHit,reach}=cached);}else if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
- reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
+ reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-center.z*scale-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
    if(cast>prevCast+.2){set('cast');clock=0;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
    prevAtk=atk;prevCast=cast;clock+=dt*(clip==='attack'?Math.max(1,u.T.as*(durations.attack||1)):1);u.atkT=Math.max(0,atk-dt*3.4);u.castT=Math.max(0,cast-dt*1.5);
-  }acc+=dt;if(acc<1/24)return;acc=0;sample();}
+  }acc+=dt;const hz=u.preview?10:clip==='idle'?15:24;if(acc<1/hz)return;acc%=1/hz;sample();}
  function reset(){clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
  function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4});}}
- function dispose(){for(const {mesh} of batches){mesh.material.dispose();mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
+ function dispose(){for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
  return {root,update,reset,shatter,dispose,height,footprint,reach,attackHit,attackDuration:durations.attack};
 }

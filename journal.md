@@ -165,3 +165,9 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 
 - Replaced constant center-distance separation with per-model oriented body footprints (excluding identifiable handheld gear), swept ground movement, side-steering, board boundaries, initial overlap relaxation and occupied-space placement validation. Enemy formation tries free cells. Large units keep their original art scale.
 - Melee reach is measured from exported attack poses and checked at windup and impact; attacks outside reach do not damage or grant attack mana. Imported melee/assassin role overrides numeric range (including ram rider). Ranged keeps configured range. Removed attack position lunge; knockback is swept and wolf jump searches a free landing spot. Blocked units change target. This is a conservative ground-plane proxy, not per-triangle collision; moving weapons/limbs can still touch during attack. Existing offscreen bot simulation unchanged.
+
+
+## 2026-12-11 — ChatGPT: One-cell geometry and rendering budget
+
+- Replaced two-cell allowance with a 0.94-cell circumscribed idle diameter including equipment at all three ranks; centered the model and ground anchor, recalculated body footprints and melee reach. Wide beasts and group units become shorter rather than overlapping neighboring cells. Attack/jump effects may extend beyond the cell.
+- Batched Forge voxel geometry by emissive level using per-instance colors and shared materials; precomputed part transforms, reduced idle sample rate, throttled portrait updates, batched static environment meshes by material, reduced particle/shadow budget and added adaptive render resolution with fixed 30 Hz combat updates. FPS telemetry available in window.__ac.metrics. No measured device FPS yet.

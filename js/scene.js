@@ -4,7 +4,7 @@ import {$} from './util.js';
 
 export const canvas=$('c');
 export const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 export const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9fd0ee);
@@ -18,7 +18,7 @@ controls.autoRotate=false;
 export const hemi=new THREE.HemisphereLight(0xcfe8ff,0x6b5a3a,1.05);
 export const sun=new THREE.DirectionalLight(0xfff0d0,2.1);
 sun.position.set(10,20,8);sun.target.position.set(0,3,0);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60});
 sun.shadow.bias=-0.0006;
 scene.add(hemi,sun,sun.target);

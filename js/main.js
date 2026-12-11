@@ -14,11 +14,13 @@ import {updateRoundChip} from './ui.js';
 import {tickPortraits} from './portraits.js';
 
 const clock=new THREE.Clock();
-let idolT=2,ffAcc=0,lastSec=-1;
+let idolT=2,ffAcc=0,lastSec=-1,perfT=0,perfFrames=0,quality=Math.min(devicePixelRatio||1,1.35),fps=60,physics=0;
+const metrics={fps:60,drawCalls:0,pixelRatio:quality};
 function frame(){
   requestAnimationFrame(frame);
-  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
-  runTimers(dt);if(state.phase==='battle')battleStep(dt);
+  const raw=clock.getDelta(),dt=Math.min(raw,.1),t=clock.elapsedTime;
+  perfT+=raw;perfFrames++;if(perfT>=2){fps=perfFrames/perfT;metrics.fps=Math.round(fps);metrics.drawCalls=renderer.info.render.calls;let next=quality;if(fps<42)next=Math.max(.65,quality-.15);else if(fps>57)next=Math.min(1.35,devicePixelRatio||1,quality+.05);if(next!==quality){quality=next;renderer.setPixelRatio(quality);metrics.pixelRatio=quality;}perfT=0;perfFrames=0;}
+  runTimers(dt);if(state.phase==='battle'){physics+=dt;while(physics>=1/30&&state.phase==='battle'){battleStep(1/30);physics-=1/30;}}else physics=0;
   if(state.phase==='prep'){
     state.prepT-=dt;
     if(state.prepT<=0){state.prepT=30;startBattle();}
@@ -38,4 +40,4 @@ function frame(){
 }
 {const p=viewPose(false);camera.position.copy(p.p);controls.target.copy(p.t);}
 onResize();newGame();frame();
-window.__ac={state,camera,controls};
+window.__ac={state,camera,controls,metrics};

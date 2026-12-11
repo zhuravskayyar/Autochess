@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {BOX,camera,fxLight,scene} from './scene.js';
 import {$,GY,pick,rnd} from './util.js';
 
-export const MAXP=6000;
+export const MAXP=1600;
 export const pmesh=new THREE.InstancedMesh(BOX,new THREE.MeshBasicMaterial({color:0xffffff}),MAXP);
 pmesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);pmesh.frustumCulled=false;pmesh.count=0;
 pmesh.setColorAt(0,new THREE.Color());scene.add(pmesh);

@@ -57,27 +57,27 @@ export const water=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.Mes
 water.rotation.x=-Math.PI/2;water.position.y=2.55;scene.add(water);
 
 /* дошка */
-export const emit=[];
+export const emit=[],scenery=[];
 export const flameCols=['#ff5a1f','#ff9d1f','#ffd23f','#ff7a1f'];
 export function addFlame(x,y,z,rate){emit.push({x,y,z,rate,acc:0,f:e=>P(e.x+rnd(-.1,.1),e.y,e.z+rnd(-.1,.1),rnd(-.2,.2),rnd(1.2,2.4),rnd(-.2,.2),rnd(.5,.9),rnd(.1,.2),pick(flameCols),0,{drag:.6})});}
 export function addSmoke(x,y,z,rate){emit.push({x,y,z,rate,acc:0,f:e=>P(e.x+rnd(-.05,.05),e.y,e.z+rnd(-.05,.05),rnd(.1,.4),rnd(.6,1),rnd(-.1,.1),rnd(1.8,2.6),rnd(.16,.26),pick(['#bdbdbd','#d6d6d6','#a8a8a8']),0,{drag:.1})});}
 
 export function birch(x,y,z,s=1){
-  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);
   bx(g,.22,1.5*s,.22,0,.75*s,0,'#efeee6');
   for(const k of[.45,.9,1.2])bx(g,.235,.07,.235,0,k*s,0,'#2b2b2b');
   const gr=pick(['#6fae45','#78b84c','#65a33f']);
   bx(g,1,.6*s,1,0,1.65*s,0,gr);bx(g,.75,.5*s,.75,0,2.1*s,0,'#7fc04f');bx(g,.45,.35*s,.45,0,2.45*s,0,'#8fd05f');
 }
 export function spruce(x,y,z,s=1){
-  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);
   bx(g,.25,.6*s,.25,0,.3*s,0,'#6b4a2b');
   [[1.35,.8,'#2f6b3a'],[1.05,1.15,'#357a42'],[.75,1.5,'#3d8a4a'],[.45,1.85,'#47995a']].forEach(([w,yy,c])=>bx(g,w,.4*s,w,0,yy*s,0,c));
 }
-export function mushroom(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);bx(g,.08,.16,.08,0,.08,0,'#efe6d0');bx(g,.24,.1,.24,0,.2,0,'#d6362b');bx(g,.05,.03,.05,.05,.26,.04,'#fff');}
-export function hay(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);bx(g,1,.5,1,0,.25,0,'#d8b64a');bx(g,.8,.4,.8,0,.7,0,'#e2c25a');bx(g,.5,.3,.5,0,1.05,0,'#ecd06a');}
+export function mushroom(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);bx(g,.08,.16,.08,0,.08,0,'#efe6d0');bx(g,.24,.1,.24,0,.2,0,'#d6362b');bx(g,.05,.03,.05,.05,.26,.04,'#fff');}
+export function hay(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);bx(g,1,.5,1,0,.25,0,'#d8b64a');bx(g,.8,.4,.8,0,.7,0,'#e2c25a');bx(g,.5,.3,.5,0,1.05,0,'#ecd06a');}
 export function hut(x,y,z,rot){
-  const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=rot;scene.add(g);
+  const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=rot;scene.add(g);scenery.push(g);
   bx(g,2.4,1,1.9,0,.5,0,'#8a5a2e');
   for(const k of[.2,.45,.7,.95])bx(g,2.43,.07,1.93,0,k,0,'#6e4521');
   [[1.7,1.1],[1.2,1.3],[.7,1.5],[.3,1.7]].forEach(([w,yy])=>{bx(g,.08,.2,w,1.16,yy,0,'#8a5a2e');bx(g,.08,.2,w,-1.16,yy,0,'#8a5a2e');});
@@ -90,20 +90,20 @@ export function hut(x,y,z,rot){
   addSmoke(x+lx*c+lz*s,y+2.3,z-lx*s+lz*c,2.2);
 }
 export function idol(x,y,z){
-  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);
   bx(g,1.3,.2,1.3,0,.1,0,'#8d9096');bx(g,.95,.2,.95,0,.3,0,'#9aa0a6');
   bx(g,.5,2.2,.5,0,1.5,0,'#7b4a25');bx(g,.64,.72,.64,0,2.75,0,'#8c5a2e');
   bx(g,.1,.1,.04,-.15,2.85,.33,'#ff3b1f',{basic:true});bx(g,.1,.1,.04,.15,2.85,.33,'#ff3b1f',{basic:true});
   bx(g,.4,.07,.04,0,2.62,.33,'#ffd23f');bx(g,.54,.16,.54,0,3.2,0,'#d4af37');
   idol.top={x,y:y+3.4,z};
 }
-export function torch(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);bx(g,.3,1.1,.3,0,.55,0,'#7b7f86');bx(g,.44,.14,.44,0,1.15,0,'#5f646b');addFlame(x,y+1.3,z,26);}
-export function bonfire(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+export function torch(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);bx(g,.3,1.1,.3,0,.55,0,'#7b7f86');bx(g,.44,.14,.44,0,1.15,0,'#5f646b');addFlame(x,y+1.3,z,26);}
+export function bonfire(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);scenery.push(g);
   for(let i=0;i<8;i++){const a=i/8*6.283;bx(g,.3,.2,.3,Math.cos(a)*.7,.1,Math.sin(a)*.7,'#8d9096');}
   bx(g,.9,.14,.14,0,.2,0,'#6b4a2b',{rx:0});bx(g,.14,.14,.9,0,.2,0,'#5a3c20');bx(g,.14,.14,.8,0,.34,0,'#7b5430',{rz:0});
   bonfireLight.position.set(x,y+1.2,z);addFlame(x,y+.4,z,60);}
 export function bridge(z){
-  const rx=riverX(z),g=new THREE.Group();g.position.set(rx,3,z);scene.add(g);
+  const rx=riverX(z),g=new THREE.Group();g.position.set(rx,3,z);scene.add(g);scenery.push(g);
   for(let k=-2.4;k<=2.4;k+=.4)bx(g,.34,.1,1.4,k,.05,0,'#9a6a36');
   for(const sz of[-.68,.68]){bx(g,5,.1,.1,0,.55,sz,'#7b5430');for(const k of[-2.3,0,2.3])bx(g,.12,.6,.12,k,.3,sz,'#6e4521');}
 }
@@ -124,3 +124,6 @@ bonfire(5.9,3,7.2);
  for(let i=0;i<2000&&m<320;i++){const x=rr(-21,21),z=rr(-21,21),h=H(x,z);if(h<3||h>5)continue;if(Math.abs(x)<4.9&&z>-4.7&&z<6.9)continue;if(Math.abs(x-riverX(z))<2.6)continue;
   d.position.set(x,h+.06,z);d.scale.setScalar(.1);d.updateMatrix();fl.setMatrixAt(m,d.matrix);c.set(pick(['#ff6b81','#ffd93d','#ffffff','#9b8cff','#ff9f43']));fl.setColorAt(m,c);m++;}
  fl.count=m;scene.add(fl);}
+
+// Batch static decorations by material, preserving exact transforms and appearance.
+{const byMaterial=new Map();for(const g of scenery){g.updateMatrixWorld(true);g.traverse(m=>{if(!m.isMesh||m.geometry!==BOX)return;const key=m.material.uuid+'|'+m.castShadow+'|'+m.receiveShadow;let b=byMaterial.get(key);if(!b)byMaterial.set(key,b={material:m.material,cast:m.castShadow,receive:m.receiveShadow,matrices:[]});b.matrices.push(m.matrixWorld.clone());});scene.remove(g);}for(const b of byMaterial.values()){const m=new THREE.InstancedMesh(BOX,b.material,b.matrices.length);b.matrices.forEach((x,i)=>m.setMatrixAt(i,x));m.castShadow=b.cast;m.receiveShadow=b.receive;m.computeBoundingSphere();scene.add(m);}scenery.length=0;}

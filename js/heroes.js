@@ -169,10 +169,10 @@ export function buildMesh(u){
   if(rigged){u.rig=MV.build(u,body);u.parts=u.rig.parts;}
   // Forge rigs already use world-unit normalization. Legacy rigs receive the same size envelope.
   const bounds=new THREE.Box3().setFromObject(body),sz=bounds.getSize(new THREE.Vector3());
-  const rank=1+.035*(u.star-1),sc=u.forge?1:Math.min(1.34*rank/Math.max(.1,sz.y),2.05*rank/Math.max(.1,sz.x,sz.z));
-  g.scale.setScalar(sc);if(!u.forge)anchor.position.y=-Math.max(-.08,bounds.min.y);
+  const rank=1+.035*(u.star-1),sc=u.forge?1:Math.min(1.34*rank/Math.max(.1,sz.y), .94/Math.max(.1,Math.hypot(sz.x,sz.z)));
+  g.scale.setScalar(sc);if(!u.forge){const center=bounds.getCenter(new THREE.Vector3());anchor.position.set(-center.x,-bounds.min.y,-center.z);}
   u.hgt=u.forge?u.forge.height:sz.y*sc;u.sc=sc;
-  u.footprint=u.forge?.footprint||{x:Math.max(.23,Math.min(.52,sz.x*sc*.36)),z:Math.max(.23,Math.min(.49,sz.z*sc*.36)),cx:0,cz:0};
+  u.footprint=u.forge?.footprint||{x:Math.max(.13,sz.x*sc*.5),z:Math.max(.13,sz.z*sc*.5),cx:0,cz:0};
   u.meleeReach=u.forge?.reach??Math.max(.18,Math.min(.55,T.rng*.32));
   Object.assign(u,{body,chest,head,armL,armR,legL,legR});
   u.role=u.key==='strilets'?'bow':(T.rng<2?'melee':'staff');
