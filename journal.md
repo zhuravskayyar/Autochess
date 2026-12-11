@@ -159,3 +159,9 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 - Fixed Masha's stowed Pie joint below the stage contaminating idle bounds: hidden props are excluded from scale, rendering and death debris. Standardized model height to 1.34 tiles with modest rank growth and a 2.05-tile width/depth ceiling; removed dragon-specific outer scale. Legacy rigs share the size envelope.
 - Replaced shop and inspect placeholders with actual in-game meshes rendered in one offscreen WebGL context, idle-only, round-robin updates, bounded cache. Preview units never enter the match. Shop moved to top, auto opens on prep, closes at battle/result, can reopen during combat, Space/Escape/1–5/Q shortcuts; added one free reroll after loss. Purchase still goes to bench. Source: https://dotaunderlords.fandom.com/wiki/Shop and https://www.pcgamer.com/dota-underlords-is-a-streamlined-auto-chess-with-some-nice-tweaks/ .
 - Actual browser frame rate and layout not yet visually verified. No Vercel.
+
+
+## 2026-12-11 — ChatGPT: Physical combat spacing
+
+- Replaced constant center-distance separation with per-model oriented body footprints (excluding identifiable handheld gear), swept ground movement, side-steering, board boundaries, initial overlap relaxation and occupied-space placement validation. Enemy formation tries free cells. Large units keep their original art scale.
+- Melee reach is measured from exported attack poses and checked at windup and impact; attacks outside reach do not damage or grant attack mana. Imported melee/assassin role overrides numeric range (including ram rider). Ranged keeps configured range. Removed attack position lunge; knockback is swept and wolf jump searches a free landing spot. Blocked units change target. This is a conservative ground-plane proxy, not per-triangle collision; moving weapons/limbs can still touch during attack. Existing offscreen bot simulation unchanged.

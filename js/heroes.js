@@ -172,6 +172,8 @@ export function buildMesh(u){
   const rank=1+.035*(u.star-1),sc=u.forge?1:Math.min(1.34*rank/Math.max(.1,sz.y),2.05*rank/Math.max(.1,sz.x,sz.z));
   g.scale.setScalar(sc);if(!u.forge)anchor.position.y=-Math.max(-.08,bounds.min.y);
   u.hgt=u.forge?u.forge.height:sz.y*sc;u.sc=sc;
+  u.footprint=u.forge?.footprint||{x:Math.max(.23,Math.min(.52,sz.x*sc*.36)),z:Math.max(.23,Math.min(.49,sz.z*sc*.36)),cx:0,cz:0};
+  u.meleeReach=u.forge?.reach??Math.max(.18,Math.min(.55,T.rng*.32));
   Object.assign(u,{body,chest,head,armL,armR,legL,legR});
   u.role=u.key==='strilets'?'bow':(T.rng<2?'melee':'staff');
   u.mats=rigged?u.rig.mats:[...new Set(u.parts.map(p=>p.material).filter(m=>m.emissive))];

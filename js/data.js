@@ -17,7 +17,7 @@ export const TYPES={
 const nativeSkills=new Set(['vovkulaka','zmey','bull','fox']);
 for(const [id,{meta:m}] of Object.entries(assets)){
  const cls=m.class.split(' / ');for(const c of cls)if(!CLSCOL[c])CLSCOL[c]='#b8a47a';
- TYPES[id]={n:m.name,cls,cost:m.price,hp:m.hp[0],atk:m.atk[0],hpStars:m.hp,atkStars:m.atk,rng:m.range,as:m.as,spd:m.move,mana:m.mana,skin:m.colors[0],shirt:m.colors[1],pants:m.colors[2],ab:m.q,abd:m.qt,forge:true,origin:m.origin,passive:m.p,passiveText:m.pt,qReady:nativeSkills.has(id)};
+ TYPES[id]={n:m.name,cls,cost:m.price,hp:m.hp[0],atk:m.atk[0],hpStars:m.hp,atkStars:m.atk,rng:m.range,as:m.as,spd:m.move,mana:m.mana,skin:m.colors[0],shirt:m.colors[1],pants:m.colors[2],ab:m.q,abd:m.qt,forge:true,melee:m.role==='melee'||m.role==='assassin',origin:m.origin,passive:m.p,passiveText:m.pt,qReady:nativeSkills.has(id)};
 }
 export const KEYS=Object.keys(TYPES);
 export const stats=(u,m=1)=>({hp:Math.round((u.T.hpStars?.[u.star-1]??u.T.hp*Math.pow(1.8,u.star-1))*m),atk:Math.round((u.T.atkStars?.[u.star-1]??u.T.atk*Math.pow(1.65,u.star-1))*m)});

@@ -1,4 +1,5 @@
 import {human,shopFor,release,copies,gainXP} from './match.js';
+import {overlap} from './collision.js';
 import {KEYS,TYPES,sellValue} from './data.js';
 import {P,burst,flashLight,ring,shake} from './fx.js';
 import {buildMesh,createUnit,destroyMesh} from './heroes.js';
@@ -18,6 +19,11 @@ export function swapOrMove(u,t){
   if(t.kind==='board'&&t.z<4)return;
   const o=occ(t);
   if(t.kind==='board'&&from.kind==='bench'&&!o&&boardCount()>=cap()){toast(`На полі максимум ${cap()} героїв`);return;}
+  if(state.phase==='prep'){
+    const pos=s=>[s.kind==='board'?s.x-3.5:s.i-3.5,s.kind==='board'?s.z-3.5:5.5];
+    const [x,z]=pos(t),[ox,oz]=pos(from),others=state.units.filter(v=>v!==u&&v!==o&&v.slot.kind==='board');
+    if((t.kind==='board'&&others.some(v=>overlap(u,v,x,z,Math.PI)))||(o&&from.kind==='board'&&others.some(v=>overlap(o,v,ox,oz,Math.PI)))||(o&&t.kind==='board'&&from.kind==='board'&&overlap(u,o,x,z,Math.PI,ox,oz,Math.PI))){toast('Недостатньо місця для героя');return;}
+  }
   setOcc(from,o);setOcc(t,u);
   burst({x:u.px,y:GY+.1,z:u.pz},['#e8d49a','#ffffff'],6,1.4,.07,.4,1.5);
 }

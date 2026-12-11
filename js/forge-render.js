@@ -14,8 +14,10 @@ export function forgeRig(u){
  const durations=Object.fromEntries(rt.clips.map(c=>[c,rt.duration(c,u.star)]));
  const idleBounds=new THREE.Box3(),partBounds=new THREE.Box3(),unitBox=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
  const hidden=(part,j)=>!j||(part.j==='Pie'&&j.elements[13]<-1);
+ const physicalBounds=new THREE.Box3();
+ const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
  function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,training:false});const world=new Map(s.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));
-  for(const {mesh,parts} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);mesh.setMatrixAt(i,tmp);if(measure)idleBounds.union(partBounds.copy(unitBox).applyMatrix4(tmp));});mesh.instanceMatrix.needsUpdate=true;}
+  for(const {mesh,parts} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
   const particles=showFx&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);
@@ -25,6 +27,12 @@ export function forgeRig(u){
  const scale=Math.min(1.34*rank/Math.max(.1,size.y),2.05*rank/Math.max(.1,size.x,size.z));
  root.scale.setScalar(scale);root.position.y=-idleBounds.min.y*scale;
  const height=size.y*scale;
+ const physical=physicalBounds.isEmpty()?idleBounds:physicalBounds,cs=physical.getSize(new THREE.Vector3()),cc=physical.getCenter(new THREE.Vector3());
+ const footprint={x:Math.max(.23,cs.x*scale/2),z:Math.max(.23,cs.z*scale/2),cx:cc.x*scale,cz:cc.z*scale};
+ // Measure forward extension in the strike pose. Do not count offstage props or VFX.
+ let attackHit=.42,reach=.24;
+ if(u.T.melee??u.T.rng<2){let peak=-Infinity;for(const fraction of [.18,.27,.36,.45,.54,.63,.72]){const pose=rt.sample({star:u.star,clip:'attack',time:durations.attack*fraction,attackVariant:1,training:false});const joints=new Map(pose.joints.map(j=>[j.name,new THREE.Matrix4().fromArray(j.matrix)]));let front=-Infinity;for(const part of rt.parts(u.star)){const j=joints.get(part.j);if(hidden(part,j))continue;local.compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));tmp.multiplyMatrices(j,local);front=Math.max(front,partBounds.copy(unitBox).applyMatrix4(tmp).max.z*scale);}if(front>peak){peak=front;attackHit=fraction;}}
+ reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-(footprint.cz+footprint.z)+.065));}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  function update(dt){if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
    if(cast>prevCast+.2){set('cast');clock=0;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
@@ -33,5 +41,5 @@ export function forgeRig(u){
  function reset(){clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
  function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4});}}
  function dispose(){for(const {mesh} of batches){mesh.material.dispose();mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
- return {root,update,reset,shatter,dispose,height};
+ return {root,update,reset,shatter,dispose,height,footprint,reach,attackHit,attackDuration:durations.attack};
 }

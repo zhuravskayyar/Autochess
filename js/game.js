@@ -1,4 +1,5 @@
 import {bflies,cancelEnd,clearProjs} from './battle.js';
+import {isMelee,freeAt} from './collision.js';
 import {createUnit,destroyMesh,resetPose} from './heroes.js';
 import {clearTimers} from './fx.js';
 import {scene} from './scene.js';
@@ -17,7 +18,8 @@ export function nextRound(){
 export function spawnEnemies(){
  state.enemyMult=1;const o=match.opponent;if(!o)return;
  const roster=botBoard(o);let front=0,back=0;
- for(const entry of roster){const ranged=entry.T.rng>=2.5,i=ranged?back++:front++,x=(i+2+o.id)%8,z=ranged?Math.floor(i/8):3-Math.floor(i/8);const u=createUnit(entry.key,entry.star,'e');u.slot={kind:'board',x,z};snap(u);u.face=0;u.mesh.rotation.y=0;state.enemies.push(u);}
+ for(const entry of roster){const ranged=!isMelee(entry),i=ranged?back++:front++,x=(i+2+o.id)%8,z=ranged?Math.floor(i/8):3-Math.floor(i/8);const u=createUnit(entry.key,entry.star,'e');u.slot={kind:'board',x,z};snap(u);u.face=0;u.mesh.rotation.y=0;
+ const slots=[];for(let row=0;row<4;row++)for(let col=0;col<8;col++)slots.push({kind:'board',x:col,z:row});slots.sort((a,b)=>Math.abs(a.z-z)*2+Math.abs(a.x-x)-Math.abs(b.z-z)*2-Math.abs(b.x-x));const spot=slots.find(t=>freeAt(u,t.x-3.5,t.z-3.5,state.enemies,0));if(spot){u.slot=spot;snap(u);}state.enemies.push(u);}
 }
 export function showEnd(win){
  state.phase='over';setShop(false);$('endT').textContent=win?'Перемога!':'Гру завершено';
