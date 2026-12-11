@@ -190,7 +190,7 @@ export function buildMesh(u){
     ...u.bar.stars.map(s=>s.material)];
   u.own.push(...u.statusMaterials);if(u.forge)u.hgt=u.forge.height;
   if(rigged)u.own.push(...u.rig.mats);
-  if(u.summonType){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#76eadc',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
+  if(u.summonType){const mat=new THREE.MeshBasicMaterial({color:u.summonType==='illusion'?'#bc96ff':'#b5ddff',transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide});const geo=new THREE.RingGeometry(.28,.34,40);const mark=new THREE.Mesh(geo,mat);mark.rotation.x=-Math.PI/2;mark.position.y=.045;g.add(mark);u.own.push(mat);u.summonMark=mark;}
   g.rotation.y=u.team==='p'?Math.PI:0;
   u.mesh=g;if(!u.preview){scene.add(g);scene.add(b);}
   resetPose(u);
@@ -306,7 +306,7 @@ export function animUnits(dt,t){
   for(const u of allUnits()){
     if(u.dying>0){
       u.dying-=dt;u.dyingK=clamp(1-u.dying/DIE_T,0,1);
-      if(u.dying<=0){u.dying=0;if(u.summonType==='goat'){rise({x:u.px,y:GY+.2,z:u.pz},['#a1fff1','#e6fff7'],10,.22,1.3,.65,.065);u.mesh.visible=false;u.bar.group.visible=false;}else shatterUnit(u);continue;}
+      if(u.dying<=0){u.dying=0;if(u.summonType==='goat'){rise({x:u.px,y:GY+.2,z:u.pz},['#a7d9ff','#f1faff'],10,.22,1.3,.65,.065);u.mesh.visible=false;u.bar.group.visible=false;}else shatterUnit(u);continue;}
     }
     if(!u.mesh.visible)continue;
     const an=AN(u),sel=state.selected===u;
@@ -325,7 +325,7 @@ export function animUnits(dt,t){
     for(const m of[b.hpBg,b.hp,b.mBg,b.m])m.visible=bar;
     if(u.summonType==='goat'){b.m.visible=false;b.mBg.visible=false;for(const s of b.stars)s.visible=false;}
     if(bar){const r=clamp(u.hp/u.maxhp,0,1);b.hp.scale.x=.8*r;b.hp.position.x=-(.8-.8*r)/2;
-      if(u.summonMark)u.summonMark.material.opacity=.62+.24*Math.sin(t*5+u.id);b.hp.material.color.set(u.summonType==='illusion'?'#c4a0ff':u.summonType==='goat'?'#79e5d8':u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
+      if(u.summonMark)u.summonMark.material.opacity=.62+.24*Math.sin(t*5+u.id);b.hp.material.color.set(u.summonType==='illusion'?'#c4a0ff':u.summonType==='goat'?'#b5ddff':u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
       const mr=u.T.mana>0?clamp(u.mana/u.T.mana,0,1):0;b.m.scale.x=.8*mr;b.m.position.x=-(.8-.8*mr)/2;}
   }
 }

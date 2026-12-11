@@ -188,7 +188,7 @@ function spawnCombat(owner,source,type,hp,atk){
  unit.mesh.position.set(unit.px,GY,unit.pz);unit.mesh.rotation.y=unit.face;
  state.summons.push(unit);state.battleUnits.push(unit);
  for(const enemy of foes(unit)){if(dist(enemy,unit)<=dist(enemy,enemy.target||enemy)+.35||!enemy.target?.alive||enemy.target.banish){enemy.target=null;enemy.route=null;enemy.replan=0;}}
- const cols=type==='illusion'?['#a78bfa','#c4b5fd','#f5e9ff']:['#78e6d5','#d8fff3'];ring(here(unit),cols,.55,16,.55,.055);rise(here(unit),cols,9,.25,1.3,.65,.065);
+ const cols=type==='illusion'?['#a78bfa','#c4b5fd','#f5e9ff']:['#a7d9ff','#f1faff'];ring(here(unit),cols,.55,16,.55,.055);rise(here(unit),cols,9,.25,1.3,.65,.065);
  return unit;
 }
 CAST.fox=u=>{
@@ -197,7 +197,7 @@ CAST.fox=u=>{
  for(const v of state.battleUnits)if(v.target===t){v.target=null;v.route=null;v.replan=0;if(v.wind?.t2===t)v.wind=null;}
  ring(here(t),['#8b5cf6','#e9d5ff'],.85,24,.75,.085);rise(here(t),['#7c3aed','#c084fc'],18,.35,1.6,1.1,.07);
  later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;t.replan=0;t.cd=Math.max(0,t.cd||0);
- const copy=spawnCombat(u,t,'illusion',t.maxhp,t.atk*.5);if(copy){copy.target=t;copy.preferredTarget=t;copy.forceTargetT=1.1;ftext({x:copy.px,y:GY+copy.hgt+.4,z:copy.pz},'ІЛЮЗІЯ','#d8b4fe');}
+ const copy=spawnCombat(u,t,'illusion',t.maxhp*.5,t.atk*.5);if(copy){copy.target=t;copy.preferredTarget=t;copy.forceTargetT=1.1;ftext({x:copy.px,y:GY+copy.hgt+.4,z:copy.pz},'ІЛЮЗІЯ','#d8b4fe');}
  ring(here(t),['#a78bfa','#e9d5ff'],.75,22,.55,.07);});
 };
 const livingKids=u=>state.summons.filter(v=>v.alive&&v.summonType==='goat'&&v.owner===u);

@@ -194,3 +194,7 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 - Activated actual combat Q for Magpie, Hedgehog and current Sand King Crayfish with numeric values from studio; lethal-save, directional mitigation, quill stacks and 3.5 s caustic mark. Mavka current rig uses actual butterflies and heal on arrival. Other pending skills remain WIP. Global ordinary effects and projectile bodies use rounded geometry, cubic debris explicitly reserved for death. Prototype Burrowstrike width and cast delay remain tuning values.
 
 - Hardened Chrome export startup: fixed loopback CDP port, readiness probe up to 60 seconds, browser stderr on failure, cleanup and one retry. Asset cache keys bumped for the new VFX format. Previous two attempted publications failed during browser startup, not validation; the last published build remained unchanged until this workflow completes.
+
+## 2026-12-12 — ChatGPT: spectral summon standard
+- Added violet Fox illusion and white-blue goat spirit shaders; Fox illusion HP and ATK are 50% of source.
+- Browser visual QA remains outstanding.
