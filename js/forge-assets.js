@@ -1,3 +1,4 @@
+import {prefetchMotion} from './forge-baked.js';
 // Latest studio bake is generated at Pages deployment; versioned exports remain the local fallback.
 export let FORGE_IDS=['bull','crayfish','duckhealer','fox','frog','goats','hare','ivasyk','kolobok','masha','mouse','ramrider','sirko','vovkulaka','zmey'];
 export const assets={};
@@ -12,3 +13,6 @@ if(catalog?.heroes?.length){
 }else{
  await Promise.all(FORGE_IDS.map(async id=>{try{const [model,meta]=await Promise.all([get(root,id+'.json'),get(root,id+'.abilities.json')]);assets[id]={model,meta};}catch(e){console.error('Forge import',id,e);}}));
 }
+
+// Load motion and VFX before gameplay; never silently start a cast using idle data.
+await Promise.all(Object.values(assets).filter(a=>a.live).map(a=>prefetchMotion(a)));
