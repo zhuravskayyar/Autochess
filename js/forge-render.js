@@ -8,7 +8,13 @@ import {smoothFX} from './smooth-fx.js';
 import {chickRig} from './chick-rig.js';
 import {STATUS_COLORS} from './status-fx.js';
 import {spectralMaterial,SUMMON_PALETTE} from './summon-style.js';
-const reachCache=new Map(),materials=new Map();
+const reachCache=new Map(),materials=new Map(),poisonMaterials=new WeakMap();
+function poisonMaterial(base){
+ let m=poisonMaterials.get(base);if(m)return m;
+ m=base.clone();const previous=base.onBeforeCompile,key=base.customProgramCacheKey();
+ m.onBeforeCompile=(shader,renderer)=>{previous.call(base,shader,renderer);shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', 'float venomRim=pow(1.0-clamp(dot(normalize(normal),normalize(vViewPosition)),0.0,1.0),2.0); outgoingLight=mix(outgoingLight,vec3(0.055,0.68,0.013),0.64)+vec3(0.12,0.45,0.025)*(0.18+0.55*venomRim);\n#include <opaque_fragment>');};
+ m.customProgramCacheKey=()=>key+'-venom-v2';poisonMaterials.set(base,m);return m;
+}
 function material(em){if(!materials.has(em))materials.set(em,new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:em,roughness:.8}));return materials.get(em);}
 const cube=new THREE.BoxGeometry(1,1,1),sphere=new THREE.SphereGeometry(1,6,4);
 const tmp=new THREE.Matrix4(),local=new THREE.Matrix4(),p=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion(),color=new THREE.Color();
@@ -19,7 +25,7 @@ export function forgeRig(u){
  const selectedParts=rt.parts(u.star).filter(part=>u.key!=='goats'||/^G0/.test(part.j));
  for(const part of selectedParts){const k=Math.round(Math.min(2,Math.max(0,part.em||0))*4)/4;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(part);}
  const ghost=u.summonType==='goat';const ghostMaterials=[];
- const batches=[];for(const [em,parts] of groups){const mat=u.summonType?spectralMaterial(material(em),u.summonType):material(em);if(u.summonType)ghostMaterials.push(mat);const mesh=new THREE.InstancedMesh(cube,mat,parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;mesh.userData.outlineId=u.id;mesh.layers.enable(7);root.add(mesh);const transforms=parts.map((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(new THREE.Color(SUMMON_PALETTE[u.summonType].base),.58);mesh.setColorAt(i,color);return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms});}
+ const batches=[];for(const [em,parts] of groups){const mat=u.summonType?spectralMaterial(material(em),u.summonType):material(em);if(u.summonType)ghostMaterials.push(mat);const mesh=new THREE.InstancedMesh(cube,mat,parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;mesh.userData.outlineId=u.id;mesh.layers.enable(7);root.add(mesh);const transforms=parts.map((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(new THREE.Color(SUMMON_PALETTE[u.summonType].base),.58);mesh.setColorAt(i,color);return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms,baseMaterial:mat});}
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  const smooth=asset.live&&!u.preview?smoothFX(root,u):null;
  let castLayer=null,castClock=-1,castTarget=null;
@@ -58,13 +64,13 @@ export function forgeRig(u){
  reach=Math.max(.12,Math.min(.85,u.T.rng*.48,peak-center.z*scale-(footprint.cz+footprint.z)+.065));reachCache.set(reachKey,{attackHit,reach});}
  function set(c){if(clip!==c){clip=c;clock=0;acc=1;}}
  let previousStatus=null;const tint=new THREE.Color();
- function updateTint(){const kind=u.statusVisual||'';if(kind===previousStatus)return;previousStatus=kind;for(const {mesh,parts} of batches){parts.forEach((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(tint.set(SUMMON_PALETTE[u.summonType].base),ghost?.78:.58);if(kind&&STATUS_COLORS[kind])color.lerp(tint.set(STATUS_COLORS[kind]),kind==='poison'?.66:.43);mesh.setColorAt(i,color);});if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}}
+ function updateTint(){const kind=u.statusVisual||'';if(kind===previousStatus)return;previousStatus=kind;for(const {mesh,parts,baseMaterial} of batches){mesh.material=kind==='poison'?poisonMaterial(baseMaterial):baseMaterial;parts.forEach((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(tint.set(SUMMON_PALETTE[u.summonType].base),ghost?.78:.58);if(kind&&STATUS_COLORS[kind])color.lerp(tint.set(STATUS_COLORS[kind]),kind==='poison'?.78:.43);mesh.setColorAt(i,color);});if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}}
  function update(dt){updateTint();refreshDurations();if(!u.alive){if(!death){death=true;set('death');}clock+=dt;}else{if(death){death=false;clip='idle';clock=0;acc=1;}const atk=u.atkT||0,cast=u.castT||0;
    if(cast>prevCast+.2){set('cast');clock=0;castClock=0;castTarget=u.fxTarget||u.target;}else if(atk>prevAtk+.2){variant++;set('attack');clock=0;}else if(u.hurt>.8&&clip!=='attack'&&clip!=='cast'&&u.stun<=0){set('hit');clock=0;u.hurt=.5;}else if(u.cheer>0)set('victory');else if(u.stun>0)set('stun');else if(u.jump)set('jump');else if(!['attack','cast','hit','victory'].includes(clip)||clock>=durations[clip])set(u.moving?'walk':'idle');
    u.hurt=Math.max(0,(u.hurt||0)-dt*4);prevAtk=atk;prevCast=cast;clock+=dt*(clip==='attack'?Math.max(1,u.T.as*(u.mods?.aspd||1)*(durations.attack||1)):1);u.atkT=Math.max(0,atk-dt*3.4);u.castT=Math.max(0,cast-dt*1.5);
   }if(castClock>=0){castClock+=dt;if(!u.alive||castClock>=durations.cast){castClock=-1;castTarget=null;}}acc+=dt;const hz=u.preview?10:clip==='idle'?20:30;if(acc<1/hz)return;acc%=1/hz;sample();}
  function reset(){castClock=-1;castTarget=null;clip='idle';clock=0;acc=1;prevAtk=0;prevCast=0;death=false;sample(false);}
  function shatter(){root.updateWorldMatrix(true,true);const count=batches.reduce((n,b)=>n+b.parts.length,0),step=Math.max(1,Math.ceil(count/140));let k=0;for(const {mesh,parts} of batches)for(let i=0;i<parts.length;i++){if(k++%step)continue;mesh.getMatrixAt(i,tmp);tmp.premultiply(mesh.matrixWorld);tmp.decompose(p,q,v);if(v.lengthSq()<1e-8)continue;const dx=p.x-u.px,dz=p.z-u.pz,angle=Math.atan2(dz,dx);P(p.x,p.y,p.z,Math.cos(angle)*2,1.3+Math.random()*2,Math.sin(angle)*2,1.3+Math.random()*.5,Math.min(.13,Math.max(.035,(v.x+v.y+v.z)/3)),parts[i].col,-14,{bounce:.4,voxel:true});}}
- function dispose(){smooth?.dispose();castLayer?.dispose();for(const m of ghostMaterials)m.dispose();for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
+ function dispose(){smooth?.dispose();castLayer?.dispose();for(const m of ghostMaterials){poisonMaterials.get(m)?.dispose();m.dispose();}for(const {mesh} of batches){mesh.dispose();}fx.material.dispose();fx.dispose();root.clear();}
  return {root,update,reset,shatter,dispose,height,footprint,radius:Math.min(.48,diameter*scale/2),reach,attackHit,get attackDuration(){return durations.attack},get castDuration(){return durations.cast},native:!!asset.live};
 }
