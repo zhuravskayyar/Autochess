@@ -18,6 +18,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Checkout current Character Forge studio
+        uses: actions/checkout@v4
+        with:
+          repository: zhuravskayyar/character-forge
+          ref: main
+          path: .forge-source
+          persist-credentials: false
+      - name: Export latest live hero rigs and motion
+        run: |
+          node tools/sync-forge.mjs .forge-source/docs assets/forge-live "$(git -C .forge-source rev-parse HEAD)"
       - name: Validate game modules
         shell: bash
         run: |

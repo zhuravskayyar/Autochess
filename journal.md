@@ -171,3 +171,9 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 
 - Replaced two-cell allowance with a 0.94-cell circumscribed idle diameter including equipment at all three ranks; centered the model and ground anchor, recalculated body footprints and melee reach. Wide beasts and group units become shorter rather than overlapping neighboring cells. Attack/jump effects may extend beyond the cell.
 - Batched Forge voxel geometry by emissive level using per-instance colors and shared materials; precomputed part transforms, reduced idle sample rate, throttled portrait updates, batched static environment meshes by material, reduced particle/shadow budget and added adaptive render resolution with fixed 30 Hz combat updates. FPS telemetry available in window.__ac.metrics. No measured device FPS yet.
+
+
+## 2026-12-11 — ChatGPT: Current studio export pipeline
+
+- Pages now checks out Character Forge main on every deployment and captures actual patched models and sampled animation poses via the studio's own headless Chrome runtime, without npm. Includes native studio-only heroes and a source revision catalog. The published game loads current models and downloads compressed pose tracks per hero on demand. Old versioned files remain only as local fallback when generated assets are absent.
+- Captures compatible particle descriptors, not native WebGL overlays, and does not implement pending gameplay abilities/passives; rank-three duck uses the girl form until transformation gameplay is integrated. Rendering pipeline must pass deployment before considering the sync live.

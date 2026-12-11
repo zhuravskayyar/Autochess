@@ -101,7 +101,7 @@ export function buildMesh(u){
   const T=u.T,g=new THREE.Group(),anchor=new THREE.Group(),body=new THREE.Group();g.add(anchor);anchor.add(body);
   u.parts=[];u.forge=null;
   if(T.forge){try{u.forge=forgeRig(u);if(u.forge)body.add(u.forge.root);}catch(e){console.error('Forge rig fallback',u.key,e);}}
-  const rigged=u.key==='mavka'&&!!MV;   // скелетна модель замість блокової
+  const rigged=u.key==='mavka'&&!!MV&&!u.forge;   // скелетна модель замість блокової
   const add=(par,w,h,d,x,y,z,c,o={})=>{if(rigged||u.forge)return null;const m=bx(par,w,h,d,x,y,z,c,o);m.userData.unit=u;u.parts.push(m);return m;};
   const piv=(par,x,y,z)=>{const p=new THREE.Group();p.position.set(x,y,z);par.add(p);return p;};
   const chest=piv(body,0,CHY,0),head=piv(chest,0,HDY-CHY,0);
