@@ -14,7 +14,7 @@ export const TYPES={
  zmey:{n:'Змій Горинич',cls:['Звір','Чаклун'],cost:4,hp:950,atk:62,rng:3.2,as:.7,spd:1.5,mana:80,skin:'#4a9a52',shirt:'#3d8a45',pants:'#2e6b36',ab:'Вогняне дихання',abd:'випалює все полум’ям перед собою'}
 };
 // Imported stats are provisional values from Forge exports, not approved GDD balance.
-const nativeSkills=new Set(['vovkulaka','zmey','bull','fox']);
+const nativeSkills=new Set(['vovkulaka','zmey','bull','fox','mavka','magpie','crayfish','hedgehog']);
 for(const [id,{meta:m}] of Object.entries(assets)){
  const cls=m.class.split(' / ');for(const c of cls)if(!CLSCOL[c])CLSCOL[c]='#b8a47a';
  TYPES[id]={n:m.name,cls,cost:m.price,hp:m.hp[0],atk:m.atk[0],hpStars:m.hp,atkStars:m.atk,rng:m.range,as:m.as,spd:m.move,mana:m.mana,skin:m.colors[0],shirt:m.colors[1],pants:m.colors[2],ab:m.q,abd:m.qt,forge:true,melee:m.role==='melee'||m.role==='assassin',origin:m.origin,passive:m.p,passiveText:m.pt,qReady:nativeSkills.has(id)};

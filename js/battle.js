@@ -17,6 +17,7 @@ let endTimer=null;
 export function cancelEnd(){if(endTimer){clearTimeout(endTimer);endTimer=null;}}
 export const CAST={};
 export const projs=[];
+const PROJ_GEOM=new THREE.SphereGeometry(1,8,6);
 export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;}
 export const foes=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team!==u.team);
 export const friends=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team===u.team);
@@ -27,31 +28,34 @@ export function hit(src,t,dmg,o={}){
   if(!t.alive||t.banish||state.phase!=='battle')return;
   let d=Math.round(dmg);
   if(t.shield>0){const a=Math.min(t.shield,d);t.shield-=a;d-=a;}
+  if(t.key==='hedgehog'){const toward=Math.atan2(src.px-t.px,src.pz-t.pz),delta=Math.abs(Math.atan2(Math.sin(toward-t.face),Math.cos(toward-t.face))),i=t.star-1;if(delta>Math.PI*2/3){d=Math.round(d*(1-[.2,.3,.4][i]));t.backDamage=(t.backDamage||0)+d;if(t.backDamage>=t.maxhp*.2){t.backDamage-=t.maxhp*.2;later(0,()=>{if(t.alive&&state.phase==='battle')CAST.hedgehog(t);});}}else if(delta>Math.PI/3)d=Math.round(d*(1-[.1,.15,.2][i]));}
+  if(t.lifeUntil>battleT)d=Math.min(d,Math.max(0,t.hp-1));else if(d>=t.hp){const saver=friends(t).find(v=>v.key==='magpie'&&!v.lifeUsed);if(saver){saver.lifeUsed=true;t.lifeUntil=battleT+5;d=Math.max(0,t.hp-1);ring(here(t),['#f5d378','#60f5aa'],.7,30,.8,.06);ftext({x:t.px,y:GY+t.hgt+.4,z:t.pz},'Хрест життя','#aaffc8');}}
   t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
   if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
   const c=CLSCOL[src.T.cls[0]];
   burst({x:t.px,y:GY+.7,z:t.pz},[c,'#ffffff'],o.spell?14:7,2.4,.09,.45,3);
   ftext({x:t.px,y:GY+1.6*t.sc,z:t.pz},d>0?String(d):'🛡',o.spell?'#ffd23f':'#ffffff');
-  if(t.hp<=0)die(t);
+  if(t.hp<=0)die(t,!!o.noCaustic);
 }
 /* Смерть не вибух, а падіння: тіло складається DIE_T секунд, і лише потім
    розсипається на кубики (shatterUnit у heroes.js, звідти ж і сама поза падіння). */
-export function die(u){
+export function die(u,noCaustic=false){
   u.alive=false;u.bar.group.visible=false;
+  if(u.caustic&&u.caustic.until>battleT&&!noCaustic){const owner=u.caustic.owner;u.caustic=null;ring(here(u),['#c8d86a','#e9c789'],1,24,.5,.08);for(const v of foes(owner))if(v!==u&&dist(u,v)<=1)hit(owner,v,owner.atk*1.2,{spell:true,noCaustic:true});}
   u.dying=DIE_T;u.dyingK=0;u.wind=null;u.jump=null;u.kb=null;u.dot=null;u.moving=0;
   if(u.rig)MV.play(u,'hit',1.3);
   shake(.08);
 }
 export function fireProj(src,t,dmg,kind,color,spell){
-  const m=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color}));
+  const m=new THREE.Mesh(PROJ_GEOM,new THREE.MeshBasicMaterial({color}));
   if(kind==='arrow')m.scale.set(.06,.06,.42);else m.scale.setScalar(.2);
   m.position.set(src.px,GY+.9*src.sc,src.pz);scene.add(m);
   projs.push({m,src,t,dmg,kind,color,spell,sp:11});
 }
 export function fireMavkaBolt(src,t){
   const g=new THREE.Group(),col='#9dffc4';
-  const core=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:'#e8fff0'}));core.scale.setScalar(.16);g.add(core);
-  const halo=new THREE.Mesh(BOX,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45}));halo.scale.setScalar(.3);g.add(halo);
+  const core=new THREE.Mesh(PROJ_GEOM,new THREE.MeshBasicMaterial({color:'#e8fff0'}));core.scale.setScalar(.16);g.add(core);
+  const halo=new THREE.Mesh(PROJ_GEOM,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45}));halo.scale.setScalar(.3);g.add(halo);
   const h=(src.rig&&MV)?MV.hand(src):null;
   const hp=h||{x:src.px+Math.sin(src.face)*.3,y:GY+1.0*src.sc,z:src.pz+Math.cos(src.face)*.3};
   g.position.set(hp.x,hp.y,hp.z);scene.add(g);
@@ -89,13 +93,13 @@ export function healAlly(o,heal){
 CAST.mavka=u=>{
   const heal=(60+u.atk*3)*u.mods.spell;
   const near=friends(u).filter(o=>dist(u,o)<=2.8);
-  if(!MV||!u.rig){   // запасний варіант: проста модель, миттєве цілення
+  if(!MV){   // запасний варіант: проста модель, миттєве цілення
     for(const o of near)healAlly(o,heal);
     ring(here(u),['#4ed07a','#9bffb0'],2.8,40,.7,.12);return;
   }
   // «Духи лісу»: Мавка розкриває руни, метелики летять до поранених союзників і зцілюють їх по прильоту
   const p=here(u);
-  u.lock=1.05;MV.play(u,'skill2',2.4);
+  u.lock=1.05;if(u.rig)MV.play(u,'skill2',2.4);
   ring(p,['#5af5c0','#9dffd9','#c8ffe8'],1.7,24,.6,.1);
   rise({x:p.x,y:GY+.2,z:p.z},['#9dffd9','#5af5c0','#ffd96a'],10,.4,2.2,.8,.09);
   near.sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp).slice(0,6).forEach((o,i)=>later(.38+i*.07,()=>{
@@ -177,6 +181,27 @@ CAST.fox=u=>{
  const copy=createUnit(t.key,t.star,u.team);Object.assign(copy,{slot:{kind:'board',x:0,z:0},px:clamp(t.px+.65,-3.8,3.8),pz:t.pz,illusion:true,expires:8,alive:true,mods:{...t.mods},maxhp:t.maxhp,hp:t.maxhp,atk:t.atk*.5,mana:0,cd:0,face:t.face,retarget:0,shield:0,lock:0});
  state.summons.push(copy);state.battleUnits.push(copy);});
 };
+
+CAST.magpie=u=>{
+ const i=u.star-1,all=friends(u),first=all.filter(v=>dist(u,v)<=u.T.rng).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0]||u,chain=[first],seen=new Set(),max=[3,4,5][i];u.fxTarget=first;
+ if(first!==u)u.face=Math.atan2(first.px-u.px,first.pz-u.pz);
+ while(chain.length<max){const last=chain.at(-1),next=all.filter(v=>!chain.includes(v)&&dist(last,v)<=2.4).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];if(!next)break;chain.push(next);}
+ u.lock=1.05;chain.forEach((v,k)=>later(.42+k*.15,()=>{if(!v.alive||state.phase!=='battle')return;healAlly(v,[150,270,486][i]*u.mods.spell);for(const e of foes(u))if(!seen.has(e)&&dist(v,e)<=1.1){seen.add(e);hit(u,e,[75,135,243][i],{spell:true});}}));
+};
+CAST.hedgehog=u=>{
+ const i=u.star-1;u.quillStacks??=new Map();u.castT=1;u.fxTarget=null;
+ for(const v of foes(u))if(dist(u,v)<=2){let n=u.quillStacks.get(v.id)||0;u.quillStacks.set(v.id,Math.min(5,n+1));hit(u,v,[25,45,80][i]+[15,25,40][i]*n,{spell:true});}
+};
+function caustic(u,t){if(t.alive)t.caustic={owner:u,until:battleT+3.5,slow:[.15,.20,.25][u.star-1]};}
+CAST.crayfish=u=>{
+ const t=u.target;if(!t||!t.alive)return;const dst=landing(u,t,state.battleUnits,Math.atan2(t.px-u.px,t.pz-u.pz));if(!dst)return;
+ const sx=u.px,sz=u.pz,dx=dst.x-sx,dz=dst.z-sz,l=dx*dx+dz*dz||1,i=u.star-1;u.fxTarget=t;u.lock=.55;
+ later(.34,()=>{if(!u.alive||state.phase!=='battle')return;for(const v of foes(u)){const a=clamp(((v.px-sx)*dx+(v.pz-sz)*dz)/l,0,1);if(Math.hypot(v.px-sx-a*dx,v.pz-sz-a*dz)<=.65){caustic(u,v);hit(u,v,u.atk*1.8*u.mods.spell,{spell:true});v.stun=Math.max(v.stun||0,[1.1,1.3,1.5][i]);}}
+ const free=landing(u,t,state.battleUnits,Math.atan2(dx,dz));if(free){u.px=free.x;u.pz=free.z;u.face=free.face;}separate(state.battleUnits,12);
+ if(u.star===3)for(let k=0;k<3;k++)later(k*.32,()=>{if(u.alive&&state.phase==='battle'){ring(here(u),['#d5a56a','#8e6d44'],2,36,.48,.07);for(const v of foes(u))if(dist(u,v)<=2)hit(u,v,u.atk*.45*u.mods.spell,{spell:true});}});
+ });
+};
+
 export const CASTNAME=k=>TYPES[k].ab;
 
 export function startBattle(){
@@ -189,7 +214,7 @@ export function startBattle(){
   for(const u of state.battleUnits){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
-    u.banish=0;u.rooted=0;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.banish=0;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
     resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
@@ -203,6 +228,8 @@ export function battleStep(dt){
     if(!u.alive||u.banish)continue;
     if(u.illusion&&(u.expires-=dt)<=0){die(u);continue;}
     u.rooted=state.zones.some(z=>z.team!==u.team&&Math.hypot(u.px-z.x,u.pz-z.z)<=z.r);u.moving=0;
+    if(u.caustic?.until>battleT&&Math.random()<dt*12)P(u.px+rnd(-.19,.19),GY+.15,u.pz+rnd(-.19,.19),0,.45,0,.4,.06,'#b4ce55',0);
+    if(u.lifeUntil>battleT&&Math.random()<dt*12)P(u.px+rnd(-.22,.22),GY+.15,u.pz+rnd(-.22,.22),0,.65,0,.4,.06,'#69f4a6',0);
     if(u.shield>0){u.shieldT-=dt;if(u.shieldT<=0)u.shield=0;else if(Math.random()<dt*10)P(u.px+rnd(-.35,.35),GY+rnd(.3,1.2),u.pz+rnd(-.35,.35),0,.6,0,.5,.08,'#ffd23f',0);}
     if(u.dot){u.dot.t-=dt;u.dot.acc+=dt;if(u.dot.acc>=.5){u.dot.acc=0;hit(u.dot.src,u,u.dot.dps*.5);if(!u.alive)continue;}if(u.dot.t<=0)u.dot=null;
       if(u.dot&&Math.random()<dt*12)P(u.px,GY+.9,u.pz,rnd(-.4,.4),rnd(.5,1.5),rnd(-.4,.4),.5,.08,'#ff3b3b',-6);}
@@ -213,13 +240,13 @@ export function battleStep(dt){
       P(u.px,GY+u.jy+.4,u.pz,0,0,0,.35,.12,'#ffffff',0);if(k>=1)landWolf(u);continue;}
     const t=u.wind?.t2||chooseTarget(u,foes(u),state.battleUnits,dt);if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz;if(inRange(u,t)||u.wind)faceToward(u,Math.atan2(dx,dz));
-    if(!u.wind&&!u.illusion&&CAST[u.key]&&u.mana>=u.T.mana&&(u.key==='vovkulaka'||u.key==='mavka'||u.key==='domovyk'||inRange(u,t))){u.mana=0;u.castT=1;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
+    if(!u.wind&&!u.illusion&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){u.mana=0;u.castT=1;u.fxTarget=t;ftext({x:u.px,y:GY+1.9*u.sc,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);CAST[u.key](u);continue;}
     if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
       u.wind.t-=dt;
       if(u.wind.t<=0){const w=u.wind;u.wind=null;
         if(u.alive&&w.t2.alive&&!w.t2.banish&&state.phase==='battle'){
           if(inRange(u,w.t2,.025)){
-            if(isMelee(u))hit(u,w.t2,u.atk);
+            if(isMelee(u)){if(u.key==='crayfish')caustic(u,w.t2);hit(u,w.t2,u.atk);}
             else if(u.key==='mavka')fireMavkaBolt(u,w.t2);
             else fireProj(u,w.t2,u.atk,u.key==='strilets'?'arrow':'orb',u.key==='strilets'?'#ffd23f':CLSCOL[u.T.cls[0]],false);
             u.mana=Math.min(u.T.mana,u.mana+10*u.mods.mana);
@@ -228,7 +255,7 @@ export function battleStep(dt){
     u.cd-=dt;
     if(inRange(u,t)){
       u.blockedT=0;u.route=null;
-      if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd);u.atkT=1;
+      if(u.cd<=0){u.cd=1/(u.T.as*u.mods.aspd*(u.caustic?.until>battleT?1-u.caustic.slow:1));u.atkT=1;u.fxTarget=null;
         const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
         const hitTime=u.forge?(u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,1/(u.T.as*u.mods.aspd)):u.rig?.4/sp:(isMelee(u)?.23:.2);
         u.wind={t:hitTime,t2:t};}

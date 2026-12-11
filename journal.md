@@ -190,3 +190,5 @@ Merged PR #1 into main. Added a Pages deployment workflow on main pushes and man
 ## 2026-12-11 — ChatGPT: Native smooth Forge VFX
 
 Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mavka and Magpie native sources. Activate reference contacts during VFX capture only; exclude training dummies. Directed effects adapt to target distance. Native shader overlays requiring special geometry are approximated as smooth primitives. Two capped draw calls per hero with shared materials. No claim of identical native overlays or all gameplay effects. Tightened exporter cell-fit validation to 0.88.
+
+- Activated actual combat Q for Magpie, Hedgehog and current Sand King Crayfish with numeric values from studio; lethal-save, directional mitigation, quill stacks and 3.5 s caustic mark. Mavka current rig uses actual butterflies and heal on arrival. Other pending skills remain WIP. Global ordinary effects and projectile bodies use rounded geometry, cubic debris explicitly reserved for death. Prototype Burrowstrike width and cast delay remain tuning values.

@@ -219,7 +219,7 @@ export function shatterUnit(u){
   for(const m of u.parts){
     m.getWorldPosition(v);
     const s=(m.scale.x+m.scale.y+m.scale.z)/3*u.sc,a=Math.atan2(v.z-u.pz,v.x-u.px)+rnd(-.6,.6),sp=rnd(.6,2.6);
-    P(v.x,v.y,v.z,Math.cos(a)*sp,rnd(.3,3),Math.sin(a)*sp,rnd(1.3,2.2),Math.max(.07,s*.6),m.material.color,-20,{bounce:.28});
+    P(v.x,v.y,v.z,Math.cos(a)*sp,rnd(.3,3),Math.sin(a)*sp,rnd(1.3,2.2),Math.max(.07,s*.6),m.material.color,-20,{bounce:.28,voxel:true});
   }
   rise({x:u.px,y:GY+.3,z:u.pz},['#d6d6d6','#9a9a9a'],10,.3,1.2,.9,.2);
   ring({x:u.px,y:GY+.05,z:u.pz},['#b9a98c','#8a8d96'],.9,14,.4,.1);
@@ -321,6 +321,6 @@ export function animUnits(dt,t){
     for(const m of[b.hpBg,b.hp,b.mBg,b.m])m.visible=bar;
     if(bar){const r=clamp(u.hp/u.maxhp,0,1);b.hp.scale.x=.8*r;b.hp.position.x=-(.8-.8*r)/2;
       b.hp.material.color.set(u.shield>0?'#ffd23f':(u.team==='p'?'#4ade80':'#f87171'));
-      const mr=clamp(u.mana/u.T.mana,0,1);b.m.scale.x=.8*mr;b.m.position.x=-(.8-.8*mr)/2;}
+      const mr=u.T.mana>0?clamp(u.mana/u.T.mana,0,1):0;b.m.scale.x=.8*mr;b.m.position.x=-(.8-.8*mr)/2;}
   }
 }

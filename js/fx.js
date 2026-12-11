@@ -3,14 +3,16 @@ import {BOX,camera,fxLight,scene} from './scene.js';
 import {$,GY,pick,rnd} from './util.js';
 
 export const MAXP=1600;
-export const pmesh=new THREE.InstancedMesh(BOX,new THREE.MeshBasicMaterial({color:0xffffff}),MAXP);
+const glowGeometry=new THREE.SphereGeometry(1,6,4);
+export const pmesh=new THREE.InstancedMesh(glowGeometry,new THREE.MeshBasicMaterial({color:0xffffff}),MAXP);
+const debris=new THREE.InstancedMesh(BOX,new THREE.MeshBasicMaterial({color:0xffffff}),MAXP);debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);debris.frustumCulled=false;debris.count=0;scene.add(debris);
 pmesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);pmesh.frustumCulled=false;pmesh.count=0;
 pmesh.setColorAt(0,new THREE.Color());scene.add(pmesh);
 export const parts=[],colMap={},dummy=new THREE.Object3D();
 export const colOf=c=>c&&c.isColor?c:(colMap[c]||(colMap[c]=new THREE.Color(c)));
 export function P(x,y,z,vx,vy,vz,life,size,color,g=-14,o){
   if(parts.length>=MAXP)return;
-  parts.push({x,y,z,vx,vy,vz,life,max:life,size,c:colOf(color),g,bounce:o&&o.bounce!=null?o.bounce:.35,drag:o&&o.drag||0});
+  parts.push({x,y,z,vx,vy,vz,life,max:life,size,c:colOf(color),g,bounce:o&&o.bounce!=null?o.bounce:.35,drag:o&&o.drag||0,voxel:!!o?.voxel,rx:rnd(0,6.28),ry:rnd(0,6.28),rz:rnd(0,6.28)});
 }
 export function updateParticles(dt){
   let n=0;
@@ -23,12 +25,11 @@ export function updateParticles(dt){
     parts[n++]=p;
   }
   parts.length=n;
-  for(let i=0;i<n;i++){
-    const p=parts[i],k=p.life/p.max,s=p.size*Math.min(1,k*2.4);
-    dummy.position.set(p.x,p.y,p.z);dummy.scale.setScalar(s);dummy.updateMatrix();
-    pmesh.setMatrixAt(i,dummy.matrix);pmesh.setColorAt(i,p.c);
+  let smoothN=0,voxelN=0;for(let i=0;i<n;i++){
+    const p=parts[i],k=p.life/p.max,s=p.size*Math.min(1,k*2.4),mesh=p.voxel?debris:pmesh,index=p.voxel?voxelN++:smoothN++;
+    dummy.position.set(p.x,p.y,p.z);dummy.scale.setScalar(s);if(p.voxel){p.rx+=dt*4;p.ry+=dt*6;p.rz+=dt*3;dummy.rotation.set(p.rx,p.ry,p.rz);}else dummy.rotation.set(0,0,0);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);mesh.setColorAt(index,p.c);
   }
-  pmesh.count=n;pmesh.instanceMatrix.needsUpdate=true;if(pmesh.instanceColor)pmesh.instanceColor.needsUpdate=true;
+  pmesh.count=smoothN;debris.count=voxelN;for(const m of [pmesh,debris]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
 }
 export const timers=[];
 export const later=(t,fn)=>timers.push({t,fn});
