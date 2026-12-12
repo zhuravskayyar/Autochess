@@ -174,7 +174,7 @@ export function buildMesh(u){
   const center=bounds.getCenter(new THREE.Vector3()),partBox=new THREE.Box3();
   let diameter=0;
   if(!u.forge){for(const p of u.parts){if(!p.isMesh)continue;partBox.setFromObject(p);diameter=Math.max(diameter,2*Math.sqrt(cornerRadiusSquared(partBox.min.x,partBox.max.x,partBox.min.z,partBox.max.z,center.x,center.z)));p.layers.enable(7);p.userData.outlineId=u.id;}}
-  const sc=u.forge?1:unitScale(sz.y,diameter||Math.hypot(sz.x,sz.z),u.star);
+  const sc=u.forge?1:unitScale(sz.y,diameter||Math.hypot(sz.x,sz.z),u.star,u.key);
   g.scale.setScalar(sc);if(!u.forge){anchor.position.set(-center.x,-bounds.min.y,-center.z);}
   u.hgt=u.forge?u.forge.height:sz.y*sc;u.sc=sc;
   u.footprint=u.forge?.footprint||{x:Math.max(.13,sz.x*sc*.5),z:Math.max(.13,sz.z*sc*.5),cx:0,cz:0};
