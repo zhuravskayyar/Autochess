@@ -31,6 +31,7 @@ export function forgeRig(u){
  const batches=[];for(const [em,parts] of groups){const mat=u.summonType?spectralMaterial(material(em),u.summonType):material(em);if(u.summonType)ghostMaterials.push(mat);const mesh=new THREE.InstancedMesh(cube,mat,parts.length);mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.userData.unit=u;mesh.userData.outlineId=u.id;mesh.layers.enable(7);root.add(mesh);const transforms=parts.map((part,i)=>{color.set(part.col);if(u.summonType)color.lerp(new THREE.Color(SUMMON_PALETTE[u.summonType].base),.58);mesh.setColorAt(i,color);return new THREE.Matrix4().compose(p.fromArray(part.c),q.identity(),v.fromArray(part.s));});batches.push({parts,mesh,transforms,baseMaterial:mat});}
  const fx=new THREE.InstancedMesh(sphere,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),96);fx.count=0;fx.frustumCulled=false;root.add(fx);
  const smooth=asset.live&&!u.preview?smoothFX(root,u):null;
+ const cleanArt=art=>['masha','kotsky'].includes(u.key)?(art||[]).filter(o=>o[0]!==2&&o[0]!==9):art;
  let castLayer=null,castClock=-1,castTarget=null,healCast=null,detachedCast=false;
  const singleHealArt=u.key==='mavka'&&asset.live&&asset.model.meta?.skills?.q?.maxTargets===1;
  const healPoint=new THREE.Vector3();
@@ -39,7 +40,8 @@ export function forgeRig(u){
  let motionReady=!!asset.motion;
  function refreshDurations(){if(asset.live&&!motionReady&&asset.motion){motionReady=true;for(const c of rt.clips)durations[c]=rt.duration(c,u.star);}}
  const idleBounds=new THREE.Box3(),partBounds=new THREE.Box3(),unitBox=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
- const hidden=(part,j)=>!j||(part.j==='Pie'&&j.elements[13]<-1);
+ const hidden=(part,j)=>!j||(part.j==='Pie'&&(j.elements[13]<-1||u.key==='masha'&&!pieHeld()));
+ function pieHeld(){if(!['attack','cast'].includes(clip))return false;const cycle=clip==='attack'?1.24:u.star===3?1.25:1.55,n=clip==='cast'&&u.star===3?3:1,idx=Math.min(n-1,Math.floor(clock/cycle)),v=(clock-idx*cycle)/cycle;return v>=.24&&v<.56;}
  const physicalBounds=new THREE.Box3(),idleBoxes=[],world=new Map(asset.model.joints.map(j=>[j.n,new THREE.Matrix4()]));
  const goatPrevious=new Map();let goatBlend=1,goatTravel=0,goatLastX=u.px,goatLastZ=u.pz,goatMoveHold=0,prevGoatCast=0;
  const blendP=new THREE.Vector3(),blendS=new THREE.Vector3(),blendQ=new THREE.Quaternion(),fromP=new THREE.Vector3(),fromS=new THREE.Vector3(),fromQ=new THREE.Quaternion();
@@ -47,8 +49,8 @@ export function forgeRig(u){
  const handGear=p=>/blade|sword|axe|hammer|weapon|club|staff|bow|dagger|rapier|shield|quiver|spear|pie|projectile/i.test(p.j+' '+p.n);
  function sample(showFx=true,measure=false){const d=durations[clip]||1;const s=rt.sample({star:u.star,clip,time:clip==='idle'||clip==='walk'?clock:Math.min(clock,d),loop:clip==='idle'||clip==='walk',attackVariant:variant,actorIndex:goatIndex,training:false});goatNormalize(s.joints);for(const j of s.joints){const m=world.get(j.name);if(!m)continue;m.fromArray(j.matrix);const old=goatPrevious.get(j.name);if(goat&&old&&goatBlend<1){old.decompose(fromP,fromQ,fromS);m.decompose(blendP,blendQ,blendS);const a=goatBlend*goatBlend*(3-2*goatBlend);m.compose(fromP.lerp(blendP,a),fromQ.slerp(blendQ,a),fromS.lerp(blendS,a));}}
   for(const {mesh,parts,transforms} of batches){parts.forEach((part,i)=>{const j=world.get(part.j);if(hidden(part,j)){mesh.setMatrixAt(i,tmp.makeScale(0,0,0));return;}tmp.multiplyMatrices(j,transforms[i]);mesh.setMatrixAt(i,tmp);if(measure){partBounds.copy(unitBox).applyMatrix4(tmp);idleBounds.union(partBounds);idleBoxes.push(partBounds.clone());if(!handGear(part))physicalBounds.union(partBounds);}});mesh.instanceMatrix.needsUpdate=true;}
-  if(smooth)smooth.update(showFx&&clip!=='cast'?s.art:[],goat?0:s.reference,clip);
-  if(smooth&&showFx&&!detachedCast&&castClock>=0&&castClock<durations.cast){castLayer??=smoothFX(root,u);const cs=clip==='cast'&&Math.abs(clock-castClock)<.001?s:rt.sample({star:u.star,clip:'cast',time:castClock,actorIndex:goatIndex,training:false});if(u.key==='mavka'){let art=[];if(singleHealArt&&healCast?.target){const t=healCast.target;root.updateWorldMatrix(true,false);root.worldToLocal(healPoint.set(t.px,GY,t.pz));const pos=healPoint.toArray();pos[1]=0;art=mapMavkaHealArt(cs.art,pos,healCast);}castLayer.update(art,0,'cast',null);}else castLayer.update(cs.art,goat?0:cs.reference,'cast',castTarget);}else castLayer?.update([],0,'cast');
+  if(smooth)smooth.update(showFx&&clip!=='cast'?cleanArt(s.art):[],goat?0:s.reference,clip);
+  if(smooth&&showFx&&!detachedCast&&castClock>=0&&castClock<durations.cast){castLayer??=smoothFX(root,u);const cs=clip==='cast'&&Math.abs(clock-castClock)<.001?s:rt.sample({star:u.star,clip:'cast',time:castClock,actorIndex:goatIndex,training:false});if(u.key==='mavka'){let art=[];if(singleHealArt&&healCast?.target){const t=healCast.target;root.updateWorldMatrix(true,false);root.worldToLocal(healPoint.set(t.px,GY,t.pz));const pos=healPoint.toArray();pos[1]=0;art=mapMavkaHealArt(cs.art,pos,healCast);}castLayer.update(art,0,'cast',null);}else castLayer.update(cleanArt(cs.art),goat?0:cs.reference,'cast',castTarget);}else castLayer?.update([],0,'cast');
   const particles=showFx&&!goat&&!asset.live&&!s.art?.length&&['attack','cast','hit','victory'].includes(clip)?s.particles.slice(0,96):[];fx.count=particles.length;particles.forEach((f,i)=>{tmp.compose(p.fromArray(f.p),q.fromArray(f.rot||[0,0,0,1]),v.fromArray(f.scale||[f.s,f.s,f.s]).multiplyScalar(.5));fx.setMatrixAt(i,tmp);fx.setColorAt(i,color.set(f.col));});fx.instanceMatrix.needsUpdate=true;if(fx.instanceColor)fx.instanceColor.needsUpdate=true;
  }
  sample(false,true);

@@ -5,7 +5,7 @@ import {scene} from './scene.js';
 import {GY} from './util.js';
 import {smoothFX} from './smooth-fx.js';
 import {assets} from './forge-assets.js';
-export const WORLD_CASTS=new Set(['fox','bull','frog','crayfish','zmey']);
+export const WORLD_CASTS=new Set(['fox','bull','frog','crayfish','zmey','kotsky']);
 const tracks=[],zones=[];
 export function castAnchor(u,t){const x=u.px,z=u.pz,tx=t?.px??x,tz=t?.pz??z;return Object.freeze({x,z,tx,tz,face:Math.hypot(tx-x,tz-z)>.001?Math.atan2(tx-x,tz-z):u.face});}
 export function startWorldCast(u,anchor){
