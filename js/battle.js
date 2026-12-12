@@ -10,6 +10,7 @@ import {state} from './state.js';
 import {refreshAll,refreshHUD,setShop} from './ui.js';
 import {$,GY,clamp,pick,rnd,toast} from './util.js';
 import {flameCols} from './world.js';
+import {chooseMavkaHealTarget,MAVKA_HEAL_ARRIVAL} from './mavka-heal.mjs';
 
 let battleT=0;
 let endTimer=null;
@@ -89,28 +90,24 @@ CAST.domovyk=u=>{
   ftext({x:p.x,y:GY+1.8*u.sc,z:p.z},'Щит','#ffd23f');
 };
 export const bflies=[];
-export function healAlly(o,heal){
+export function healAlly(o,heal,nativeVisual=false){
   if(!o.alive)return;
   o.hp=Math.min(o.maxhp,o.hp+heal*Math.max(.5,1-(o.poison?.length||0)*.10));o.healFX=.7;
-  rise({x:o.px,y:GY+.2,z:o.pz},['#4ed07a','#9bffb0','#ffffff','#ff9fc0'],MV?6:16,.4,2.4,1.1,.1);
+  if(!nativeVisual)rise({x:o.px,y:GY+.2,z:o.pz},['#4ed07a','#9bffb0','#ffffff','#ff9fc0'],MV?6:16,.4,2.4,1.1,.1);
   ftext({x:o.px,y:GY+1.6*o.sc,z:o.pz},'+'+Math.round(heal),'#7dff9a');
 }
 CAST.mavka=u=>{
-  const heal=(60+u.atk*3)*u.mods.spell;
-  const near=friends(u).filter(o=>dist(u,o)<=2.8);
-  if(!MV){   // запасний варіант: проста модель, миттєве цілення
-    for(const o of near)healAlly(o,heal);
-    ring(here(u),['#4ed07a','#9bffb0'],2.8,40,.7,.12);return;
-  }
-  // «Духи лісу»: Мавка розкриває руни, метелики летять до поранених союзників і зцілюють їх по прильоту
-  const p=here(u);
-  u.lock=1.05;if(u.rig)MV.play(u,'skill2',2.4);
-  if(!u.forge?.native){ring(p,['#5af5c0','#9dffd9','#c8ffe8'],1.7,24,.6,.1);
-  rise({x:p.x,y:GY+.2,z:p.z},['#9dffd9','#5af5c0','#ffd96a'],10,.4,2.2,.8,.09);}
-  near.sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp).slice(0,6).forEach((o,i)=>later(.38+i*.07,()=>{
-    const g=MV.makeButterfly(i%2?'#5af5c0':'#9dffd9');scene.add(g);
-    bflies.push({g,to:o,heal,k:i,t:0,dur:.62,sx:u.px,sy:GY+.8*u.sc,sz:u.pz});
-  }));
+ const target=chooseMavkaHealTarget(u,friends(u));
+ if(!target)return false;
+ const heal=(60+u.atk*3)*u.mods.spell,cast={target,arrived:false,failed:false};
+ u.mavkaHeal=cast;u.fxTarget=target;u.lock=MAVKA_HEAL_ARRIVAL;
+ if(target!==u)u.face=Math.atan2(target.px-u.px,target.pz-u.pz);
+ if(u.rig)MV.play(u,'skill2',2.4);
+ later(MAVKA_HEAL_ARRIVAL,()=>{
+  if(state.phase!=='battle'||!u.alive||u.banish||!target.alive||target.banish||target.hp>=target.maxhp){cast.failed=true;return;}
+  healAlly(target,heal,!!u.forge?.singleHealArt);cast.arrived=true;
+  if(!u.forge?.singleHealArt)ring(here(target),['#9dffd9','#5af5c0'],.55,64,.55,.045);
+ });
 };
 export function updateFx(dt,t){
   for(let i=bflies.length-1;i>=0;i--){
@@ -300,7 +297,7 @@ export function startBattle(){
   for(const u of state.battleUnits){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
-    u.banish=0;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.poison=[];u.slowT=0;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.banish=0;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.poison=[];u.slowT=0;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.mavkaHeal=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.baseAtk=u.atk;u.attackSeq=0;u.attackCycle=0;u.routeFailures=0;u.silenceT=0;u.disarmT=0;u.fearT=0;u.hasteT=0;u.fearCast=false;u.firstFrogCast=false;u.nextEgg=0;u.nextPact=7;u.wolfStacks=0;u.goatSaved=false;u.goatRevived=false;u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
     resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;

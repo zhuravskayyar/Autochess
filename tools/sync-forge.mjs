@@ -56,6 +56,7 @@ try{
  const catalog=[];
  const capture=function(hero){
    cancelAnimationFrame(raf);paused=true;load(hero);cancelAnimationFrame(raf);paused=true;
+   if(hero==='mavka')window.mavkaQA?.setHealPreview('ally');
    const model=JSON.parse(JSON.stringify(MODELS[hero]));const meta={};for(const k of ['name','no','price','role','class','origin','hp','atk','range','as','move','mana','colors','q','qt','p','pt','e2','e3','notes'])meta[k]=info[hero][k];
    if(!Array.isArray(meta.hp)||!Array.isArray(meta.atk)||!Number.isFinite(meta.price)||!Number.isFinite(meta.range)||!Number.isFinite(meta.as)||!Number.isFinite(meta.move)||!Number.isFinite(meta.mana)||!Array.isArray(meta.colors)||typeof meta.class!=='string')throw Error('Bad stats '+hero);
    const names=model.joints.map(j=>j.n),slots=[0,1,2,4,5,6,8,9,10,12,13,14],ranks={},idle={};
@@ -118,6 +119,7 @@ try{
             const valid=[];
             for(const o of cmd){
              if(o.debug||o.guide||o.trainingGuide)continue;
+             const startIndex=valid.length;
              const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
              if(o.kind==='nativeArt'){const pos=pt(o.p),d={...o.art};if(pos){for(const k of ['tail','src','dst'])if(Array.isArray(d[k]))d[k]=pt(d[k]);for(const k of ['points','pts'])if(Array.isArray(d[k]))d[k]=d[k].map(pt).filter(Boolean);if(d.strips)d.strips=d.strips.map(s=>s.map(pt)).filter(s=>s.every(Boolean));valid.push([6,hero,a,0,pos,d]);}}
              else if(o.kind==='water'){const pos=pt(o.p);if(pos)valid.push([4,col,a,0,o.type,pos,o.scale.map(n3),o.rot.map(n3)]);}
@@ -135,6 +137,7 @@ try{
               else if(o.kind==='ground')valid.push([3,col,a,smoke,n3(o.rx||.1),n3(o.rz||.1),p]);
               else if(o.kind==='glow')valid.push([0,col,a,smoke,n3(o.r||.04),p]);
              }
+             if(hero==='mavka'&&c==='cast')for(let j=startIndex;j<valid.length;j++)valid[j].push(o.healScope||'caster');
             }
             const unique=Array.from(new Map(valid.map(o=>[JSON.stringify(o),o])).values());
             art.push(unique);
@@ -187,6 +190,7 @@ try{
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
+  if(hero==='mavka')for(const rank of [1,2,3]){const art=a.ranks[rank].cast.art;let found=false;for(const frame of art){const rings=frame.filter(o=>o[0]===2);if(rings.length>1||rings.some(o=>o.at(-1)!=='target'||Math.abs(o[6][0])>.01||Math.abs(o[6][2]-2.2)>.15))throw Error('Mavka heal ring must belong to one target');if(rings.length)found=true;}if(!found)throw Error('Missing Mavka heal ring '+rank);}
   if(a.fxErrors.length)throw Error('VFX capture errors '+hero+' '+JSON.stringify(a.fxErrors.slice(0,5))+' total '+a.fxErrors.length);
   if(['ramrider','sirko'].includes(hero)&&!a.ranks[1].cast.art.some(frame=>frame.some(c=>c[0]===6)))throw Error('Native art missing '+hero);
   if(hero==='ivasyk')for(const rank of [1,2,3])for(const clip of ['idle','walk','attack0','attack1','attack2','cast'])if(!a.ranks[rank][clip].art.some(frame=>frame.some(c=>c[0]===4)))throw Error('Native water missing '+rank+' '+clip);
