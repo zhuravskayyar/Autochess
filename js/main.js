@@ -30,7 +30,7 @@ function frame(){
   const sec=state.phase==='prep'?Math.max(0,Math.ceil(state.prepT)):-1;
   if(sec!==lastSec){lastSec=sec;updateRoundChip();}
   perfCost.simulation+=performance.now()-simStart;const animStart=performance.now();
-  updateProjs(dt);animUnits(dt,t);updateFx(dt,t);updateParticles(dt);
+  updateProjs(dt);animUnits(dt,t,state.phase==='battle'?physics/(1/30):1);updateFx(dt,t);updateParticles(dt);
   for(const e of emit){e.acc+=dt*e.rate;while(e.acc>=1){e.acc-=1;e.f(e);}}
   ffAcc+=dt*(state.night?14:1.2);while(ffAcc>=1){ffAcc-=1;P(rnd(-14,14),rnd(3.5,6),rnd(-14,14),rnd(-.4,.4),rnd(-.2,.3),rnd(-.4,.4),rnd(3,5),.07,'#e8ff7a',0);}
   idolT-=dt;if(idolT<=0){idolT=rnd(2,4);burst(idol.top,['#bfe9ff','#ffffff'],8,1.5,.07,.5,2,-3);}

@@ -352,6 +352,7 @@ export async function startBattle(){
   separate(state.battleUnits,32);for(const u of state.battleUnits)if(u.key==='greywolf'){u.target=foes(u).sort((a,b)=>dist(u,b)-dist(u,a))[0];CAST.greywolf(u);}refreshAll();toast('Бій!');
 }
 export function battleStep(dt){
+  for(const u of state.battleUnits){u.prevPx=u.px;u.prevPz=u.pz;u.prevJy=u.jy||0;}
   battleT+=dt;
   for(const z of state.zones)z.t-=dt;state.zones=state.zones.filter(z=>z.t>0);
   for(const u of state.battleUnits){

@@ -19,13 +19,13 @@ export function prefetchMotion(asset,priority=false){
 }
 export function bakedCharacter(asset){
  prefetchMotion(asset);
- const names=asset.model.joints.map(j=>j.n),indexed=names.map((name,i)=>({name,i})),actorJoints=Array.from({length:7},(_,i)=>indexed.filter(j=>j.name.startsWith('G'+i)));
+ const names=asset.model.joints.map(j=>j.n),indexed=names.map((name,i)=>({name,i,matrix:new Array(16)})),actorJoints=Array.from({length:7},(_,i)=>indexed.filter(j=>j.name.startsWith('G'+i)));
  const ranks=new Map();const parts=star=>{if(!ranks.has(star))ranks.set(star,asset.model.parts.filter(p=>star>=p.st[0]&&star<=p.st[1]));return ranks.get(star);};
  const record=(star,c,variant=0)=>{const tracks=asset.motion?.[star],n=tracks?.attack3?4:3;return tracks?.[c==='attack'?'attack'+(((variant%n)+n)%n):c]||asset.idle[star];};
  const duration=(c,star)=>asset.metrics?.[star]?.durations?.[c==='attack'?'attack0':c]||asset.motion?.[star]?.[c==='attack'?'attack0':c]?.duration||asset.idle[star].duration;
  const sample=({star,clip,time,loop=false,attackVariant=0,actorIndex=null})=>{
   const r=record(star,clip,attackVariant),a=decode(r),span=names.length*12,t=loop?((time%r.duration)+r.duration)%r.duration:Math.max(0,Math.min(time,r.duration)),phase=t/r.duration*(r.n-1),lo=Math.floor(phase),hi=Math.min(r.n-1,lo+1),k=phase-lo;
-  const joints=(actorIndex===null?indexed:actorJoints[actorIndex]||indexed).map(({name,i})=>{const off=lo*span+i*12,next=hi*span+i*12,m=new Array(16);for(let j=0;j<12;j++){const x=a[off+j],y=a[next+j];m[j+Math.floor(j/3)]=(x+(y-x)*k)/(j<9?8192:512);}m[3]=m[7]=m[11]=0;m[15]=1;return {name,matrix:m};});
+  const joints=actorIndex===null?indexed:actorJoints[actorIndex]||indexed;for(const joint of joints){const i=joint.i,m=joint.matrix,off=lo*span+i*12,next=hi*span+i*12;for(let j=0;j<12;j++){const x=a[off+j],y=a[next+j];m[j+Math.floor(j/3)]=(x+(y-x)*k)/(j<9?8192:512);}m[3]=m[7]=m[11]=0;m[15]=1;}
   const index=Math.min(r.n-1,Math.round(phase));return {joints,particles:r.vfx?.[index]||[],art:actorIndex===null?r.art?.[index]||[]:r.actorArt?.[actorIndex]?.[index]||[],reference:r.reference||0,events:[]};
  };
  return {clips,parts,duration,sample};

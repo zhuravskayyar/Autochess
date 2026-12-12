@@ -305,7 +305,7 @@ function animBox(u,dt,t,an){
   u.chest.rotation.set(cx,cry,0);u.head.rotation.set(hx,hry,hrz);
 }
 
-export function animUnits(dt,t){
+export function animUnits(dt,t,alpha=1){
   const inB=state.phase==='battle'||state.phase==='result';
   for(const u of allUnits()){
     if(u.dying>0){
@@ -314,16 +314,17 @@ export function animUnits(dt,t){
     }
     if(!u.mesh.visible)continue;
     const an=AN(u),sel=state.selected===u;
-    u.mesh.position.set(u.px,GY+(u.jy||0)+(sel?.12+Math.sin(t*6)*.03:0),u.pz);
+    const blend=inB?clamp(alpha,0,1):1,visualX=u.prevPx===undefined?u.px:u.prevPx+(u.px-u.prevPx)*blend,visualZ=u.prevPz===undefined?u.pz:u.prevPz+(u.pz-u.prevPz)*blend,visualY=u.prevJy===undefined?(u.jy||0):u.prevJy+((u.jy||0)-u.prevJy)*blend;
+    u.mesh.position.set(visualX,GY+visualY+(sel?.12+Math.sin(t*6)*.03:0),visualZ);
     // поворот пружиною: рушає й зупиняється м'яко, з легким перелітом, а не лінійно
     an.yawV+=(angDiff(u.mesh.rotation.y,u.face)*110-an.yawV*18)*dt;
     an.yawV=clamp(an.yawV,-14,14);
     u.mesh.rotation.y+=an.yawV*dt;
     updateStatusFX(u,dt,t,state.phase==='battle');for(const m of u.statusMaterials||[]){m.color.copy(m.userData.baseColor);if(u.statusVisual)m.color.lerp(new THREE.Color(STATUS_COLORS[u.statusVisual]||'#fff'),.60);}
-    if(u.forge)u.forge.update(dt);else if(u.rig)MV.animate(u,dt,t);else animBox(u,dt,t,an);
+    if(u.forge)u.forge.update(dt,blend);else if(u.rig)MV.animate(u,dt,t);else animBox(u,dt,t,an);
     if(u.flash>0)u.flash=Math.max(0,u.flash-dt*5);
     for(const m of u.mats)m.emissive.setScalar(u.flash*.8);
-    const b=u.bar;b.group.position.set(u.px,GY+u.hgt+.2+(u.jy||0),u.pz);b.group.quaternion.copy(camera.quaternion);
+    const b=u.bar;b.group.position.set(visualX,GY+u.hgt+.2+visualY,visualZ);b.group.quaternion.copy(camera.quaternion);
     // смужки лише в тих, хто б'ється: у купленого під час бою ще немає hp/mana
     const bar=inB&&u.maxhp>0;
     for(const m of[b.hpBg,b.hp,b.mBg,b.m])m.visible=bar;
