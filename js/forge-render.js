@@ -62,7 +62,7 @@ export function forgeRig(u){
  const size=envelope.getSize(new THREE.Vector3()),center=envelope.getCenter(new THREE.Vector3());
  const idleDiameter=2*Math.sqrt(idleBoxes.reduce((r,b)=>Math.max(r,cornerRadiusSquared(b.min.x,b.max.x,b.min.z,b.max.z,center.x,center.z)),0));
  const diameter=safeBaked?(safeBaked.rawDiameter??Math.hypot(size.x,size.z)):idleDiameter;
- const scale=unitScale(size.y,diameter,u.star)*(ghost?.68:1);
+ const scale=unitScale(size.y,diameter,u.star,u.key)*(ghost?.68:1);
  root.scale.setScalar(scale);root.position.set(-center.x*scale,-(safeBaked?.ground??idleBounds.min.y)*scale,-center.z*scale);
  const height=size.y*scale;
  const physical=physicalBounds.isEmpty()?idleBounds:physicalBounds,cs=physical.getSize(new THREE.Vector3()),cc=physical.getCenter(new THREE.Vector3());
