@@ -30,7 +30,7 @@ export function smoothFX(root,u){
   if(!commands?.length){for(const b of bs)b.mesh.visible=false;water?.update([],p=>p);native?.update([],p=>p);return;}
   root.updateWorldMatrix(true,false);root.getWorldQuaternion(q).invert();camera.getWorldPosition(view);root.worldToLocal(view);right.set(1,0,0).applyQuaternion(camera.quaternion).applyQuaternion(q);up.set(0,1,0).applyQuaternion(camera.quaternion).applyQuaternion(q);
   const target=explicitTarget||u.fxTarget||u.target,scale=root.scale.x||1,dist=target?Math.hypot(target.px-u.px,target.pz-u.pz):0;
-  const ranged=!(u.T.melee??u.T.rng<2),directed=target&&(clip==='attack'&&ranged||clip==='cast'&&(ranged||['fox','crayfish','hare','mouse','ramrider','bull','vovkulaka','greywolf','sirko','kotsky','kolobok'].includes(u.key)))&&reference>.5;
+  const ranged=!(u.T.melee??u.T.rng<2),directed=u.key!=='masha'&&target&&(clip==='attack'&&ranged||clip==='cast'&&(ranged||['fox','crayfish','hare','mouse','ramrider','bull','vovkulaka','greywolf','sirko','kotsky','kolobok'].includes(u.key)))&&reference>.5;
   const groundPoint=p=>{const out=point(p);v0.set(out[0],out[1],out[2]);root.localToWorld(v0);v0.y=GY+.045;root.worldToLocal(v0);return v0.toArray();};
   const point=p=>{let z=p[2];if(directed){const start=Math.min(reference*.45,.45/scale),dest=Math.max(start+.01,dist/scale-root.position.z/scale);if(z>start)z=start+(z-start)*(dest-start)/Math.max(.1,reference-start);}return [p[0],p[1],z];};
   if(commands.some(o=>o[0]===4))water??=waterFX(root);water?.update(commands,point);
