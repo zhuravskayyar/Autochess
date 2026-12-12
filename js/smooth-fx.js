@@ -20,6 +20,7 @@ export function smoothFX(root,u){
  const bs=[batch(0),batch(1)];let water=null,native=null;for(const b of bs)root.add(b.mesh);
  function update(commands,reference,clip,explicitTarget=null){
   for(const b of bs)b.n=0;
+  if(commands?.length)commands=commands.filter(o=>!(['#71806f','#9caa92','#9e7f48','#b35b36','#416f61'].includes(String(o[1]).toLowerCase())&&((o[0]===0&&o[5]?.[1]<.16)||(o[0]===1&&o[5]?.every(p=>p[1]<.16))||([2,3].includes(o[0])&&o[6]?.[1]<.16))));
   if(!commands?.length){for(const b of bs)b.mesh.visible=false;water?.update([],p=>p);native?.update([],p=>p);return;}
   root.updateWorldMatrix(true,false);root.getWorldQuaternion(q).invert();camera.getWorldPosition(view);root.worldToLocal(view);right.set(1,0,0).applyQuaternion(camera.quaternion).applyQuaternion(q);up.set(0,1,0).applyQuaternion(camera.quaternion).applyQuaternion(q);
   const target=explicitTarget||u.fxTarget||u.target,scale=root.scale.x||1,dist=target?Math.hypot(target.px-u.px,target.pz-u.pz):0;

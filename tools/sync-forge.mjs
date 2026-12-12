@@ -71,10 +71,12 @@ try{
        star=rank;viewer.star=rank;training.enabled=false;training.cache='';setClip(c);training.enabled=false;training.cache='';paused=true;attackIndex=variant;viewer._forgeTransition=null;viewer._forgeAutoVariant=false;
        // The current game does not implement the rank-three duck transformation state.
        if(hero==='duckhealer'&&rank===3){viewer._duckRound={girl:true,transforming:false};viewer.star=3;}
+       if(hero==='masha')mashaPoisonTier=0;
+       if(hero==='goats')training.enabled=false;
        const duration=clipDuration();if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(hero+' invalid duration '+c+' '+duration);
        const n=Math.max(2,Math.ceil(duration*24)+1),values=[],art=[];let reference=0;
        for(let i=0;i<n;i++){
-         const t=duration*i/(n-1);clock=t;training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';forgeSamplePose(t,duration,false);
+         const t=duration*i/(n-1);clock=t;training.enabled=hero!=='goats'&&['attack','cast','hit'].includes(c);training.preset='auto';forgeSamplePose(t,duration,false);
          const matrices=names.map(name=>viewer.W[viewer.jidx[name]]);
          if(matrices.some(m=>!m||Array.from(m).some(x=>!Number.isFinite(x))))throw Error(hero+' invalid pose '+rank+' '+c+' '+i);
          const root=matrices[0];if(!anchor)anchor=[root[12],root[14]];
@@ -84,9 +86,12 @@ try{
          if(c!=='death'){
            particles=[];flash=0;
            try{
-            training.enabled=['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
+            training.enabled=hero!=='goats'&&['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
             reference=Number(trainingDistance())||reference||3.6;
-            forgeSampleEffects(0,t,duration,false);
+            // The runtime owns projectile flight, impact and poison, not the training dummy.
+            const savedPie=hero==='masha'?[mashaPieV5,mashaExplosionV6,mashaPoisonFX]:null;
+            try{if(savedPie){mashaPieV5=mashaExplosionV6=mashaPoisonFX=()=>{};}forgeSampleEffects(0,t,duration,false);}
+            finally{if(savedPie)[mashaPieV5,mashaExplosionV6,mashaPoisonFX]=savedPie;}
             let cmd=[],native=[];
             if(hero==='greywolf'&&window.greyWolfQA)cmd.push(...window.greyWolfQA.fxCommands());
             else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
@@ -119,6 +124,7 @@ try{
             const valid=[];
             for(const o of cmd){
              if(o.debug||o.guide||o.trainingGuide)continue;
+             if(['#71806f','#9caa92','#9e7f48','#b35b36','#416f61'].includes(String(o.col).toLowerCase())&&(o.p?.[1]<.16||o.pts?.every(p=>p[1]<.16)))continue;
              const startIndex=valid.length;
              const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
              if(o.kind==='nativeArt'){const pos=pt(o.p),d={...o.art};if(pos){for(const k of ['tail','src','dst'])if(Array.isArray(d[k]))d[k]=pt(d[k]);for(const k of ['points','pts'])if(Array.isArray(d[k]))d[k]=d[k].map(pt).filter(Boolean);if(d.strips)d.strips=d.strips.map(s=>s.map(pt)).filter(s=>s.every(Boolean));valid.push([6,hero,a,0,pos,d]);}}

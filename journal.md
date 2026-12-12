@@ -239,3 +239,7 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 - Suppress training dummy/ruler/range geometry during smooth VFX export while retaining gameplay effects and native art. New cache version. Browser QA still required.
 
 - Mavka V7.1: one wounded target per Q, self eligible, no cast at full HP, original healing formula retained. Forge source uses one recipient ring and no caster ring, tags caster/flight/target commands; the game remaps native commands to the actual recipient in local coordinates and only shows the target marker after confirmed healing. Old untagged multi-target art suppressed. The original passive self protection does not get a healing ring. Added CI ring check for all three ranks.
+
+## 2026-12-12 — ChatGPT: goat lab isolation and Masha projectile events
+- Excluded the goat swarm training simulation from baked combat poses and effects; use short native clips. Summons follow the Forge staggered release. Filter identified floor-guide colors at export and runtime.
+- Masha attack and Q launch real layered pastry meshes from the baked Pie joint, with arc and spin, at original release times; damage/explosion/poison now occur at real impact. Disabled baked dummy projectile/explosion/poison demo to avoid duplicate effects. Masha poison now applies on her own hits without alliance activation (user request), four seconds per stack as Forge base. Impact visuals are a game-side recreation, not the original native explosion renderer. Browser QA pending.

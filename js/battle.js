@@ -19,7 +19,7 @@ export function cancelEnd(){if(endTimer){clearTimeout(endTimer);endTimer=null;}}
 export const CAST={};
 export const projs=[];
 const PROJ_GEOM=new THREE.SphereGeometry(1,8,6);
-function applyPoison(src,t){if(!t.alive||t.banish)return;t.poison??=[];if(t.poison.length>=5)t.poison.shift();t.poison.push({src,left:3.5,tick:0});}
+function applyPoison(src,t){if(!t.alive||t.banish)return;t.poison??=[];if(t.poison.length>=5)t.poison.shift();t.poison.push({src,left:src.key==='masha'?4:3.5,tick:0});t.statusVisual='poison';}
 export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;}
 export const foes=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team!==u.team);
 export const friends=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team===u.team);
@@ -33,7 +33,7 @@ export function hit(src,t,dmg,o={}){
   if(t.key==='hedgehog'){const toward=Math.atan2(src.px-t.px,src.pz-t.pz),delta=Math.abs(Math.atan2(Math.sin(toward-t.face),Math.cos(toward-t.face))),i=t.star-1;if(delta>Math.PI*2/3){d=Math.round(d*(1-[.2,.3,.4][i]));t.backDamage=(t.backDamage||0)+d;if(t.backDamage>=t.maxhp*.2){t.backDamage-=t.maxhp*.2;later(0,()=>{if(t.alive&&state.phase==='battle')CAST.hedgehog(t);});}}else if(delta>Math.PI/3)d=Math.round(d*(1-[.1,.15,.2][i]));}
   if(t.lifeUntil>battleT)d=Math.min(d,Math.max(0,t.hp-1));else if(d>=t.hp){const saver=friends(t).find(v=>v.key==='magpie'&&!v.lifeUsed);if(saver){saver.lifeUsed=true;t.lifeUntil=battleT+5;d=Math.max(0,t.hp-1);ring(here(t),['#f5d378','#60f5aa'],.7,30,.8,.06);ftext({x:t.px,y:GY+t.hgt+.4,z:t.pz},'Хрест життя','#aaffc8');}}
   if(d>=t.hp&&t.key==='goats'&&!t.summoned&&t.star>=2&&!t.goatSaved){const guard=state.summons.find(v=>v.alive&&v.summonType==='goat'&&v.owner===t);if(guard){t.goatSaved=true;die(guard);d=Math.max(0,t.hp-1);}}
-  if(d>0&&!o.periodic&&!o.spell&&!src.summoned&&src.mods.poison)applyPoison(src,t);
+  if(d>0&&!o.periodic&&!o.spell&&!src.summoned&&src.mods.poison&&src.key!=='masha')applyPoison(src,t);
   t.hp-=d;t.flash=1;t.mana=Math.min(t.T.mana,t.mana+4*t.mods.mana);
   if(d>0&&!o.spell&&!o.periodic&&src.key==='greywolf'&&!src.summoned){src.wolfStacks=(src.wolfStacks||0)+1;src.atk=src.baseAtk+src.wolfStacks*[3,4,5][src.star-1];}
   if(d>0){t.hurt=1;if(t.rig)MV.play(t,'hit',1.6,true);}
@@ -51,6 +51,24 @@ export function die(u,noCaustic=false){
   u.poison=[];u.caustic=null;u.statusVisual='';u.dying=DIE_T;u.dyingK=0;u.wind=null;u.jump=null;u.kb=null;u.dot=null;u.moving=0;
   if(u.rig)MV.play(u,'hit',1.3);
   shake(.08);
+}
+const PIE_GEOM=new THREE.CylinderGeometry(1,1,1,20);
+function firePie(src,t,dmg,spell,release){
+ if(!t?.alive||t.banish||state.phase!=='battle')return;
+ const m=new THREE.Group(),size=spell?.19:.125;
+ for(const [y,r,h,c] of [[-.055,.78,.045,'#945224'],[-.018,1,.04,'#c27b36'],[.020,.94,.037,'#e6a14c'],[.052,.78,.028,'#ffd181']]){const layer=new THREE.Mesh(PIE_GEOM,new THREE.MeshStandardMaterial({color:c,roughness:.8}));layer.position.y=y;layer.scale.set(size*r,h,size*r*.86);m.add(layer);}
+ const socket=src.forge?.socketAt?.('Pie',spell?'cast':'attack',Math.max(0,release-.025));
+ const start=socket&&socket.y>GY?socket:new THREE.Vector3(src.px+Math.sin(src.face)*.23,GY+src.hgt*.66,src.pz+Math.cos(src.face)*.23);
+ m.position.copy(start);scene.add(m);projs.push({m,src,t,dmg,kind:'pie',color:'#f8cb7d',spell,age:0,flight:spell?.48:.35,start:start.clone(),end:new THREE.Vector3(t.px,GY+t.hgt*.58,t.pz)});
+}
+function impactPie(p){
+ const pos={x:p.end.x,y:p.end.y,z:p.end.z},ground={x:pos.x,y:GY+.035,z:pos.z};
+ const cols=['#fff5cf','#ffd98c','#ffad43','#e46c29'];
+ burst(pos,cols,p.spell?36:14,p.spell?3:1.55,p.spell?.12:.065,p.spell?.75:.34,p.spell?2.5:1.1,-5);
+ ring(ground,cols,p.spell?1.15:.36,64,p.spell?.55:.25,.07);
+ if(p.spell){ring(ground,['#ad6bd2','#f8cb7d'],.8,64,.85,.05);rise(ground,['#a975b3','#e5b27a'],16,.40,1.05,.75,.11);flashLight(pos.x,pos.z,'#ffb56a',75);}
+ const victims=p.spell?foes(p.src).filter(v=>Math.hypot(v.px-pos.x,v.pz-pos.z)<=1.15):[p.t].filter(v=>v.alive&&!v.banish);
+ for(const v of victims){hit(p.src,v,p.dmg,{spell:p.spell});if(v.alive&&!p.src.summoned)applyPoison(p.src,v);if(p.spell&&p.src.star>=2)v.slowT=1.5;}
 }
 export function fireProj(src,t,dmg,kind,color,spell){
   const m=new THREE.Mesh(PROJ_GEOM,new THREE.MeshBasicMaterial({color}));
@@ -72,6 +90,7 @@ function dropProj(m){scene.remove(m);m.traverse(o=>{if(o.material)o.material.dis
 export function updateProjs(dt){
   for(let i=projs.length-1;i>=0;i--){
     const p=projs[i];
+    if(p.kind==='pie'&&p.flight){if(state.phase!=='battle'){dropProj(p.m);projs.splice(i,1);continue;}p.age+=dt;const k=Math.min(1,p.age/p.flight);if(p.t.alive&&!p.t.banish)p.end.set(p.t.px,GY+p.t.hgt*.58,p.t.pz);p.m.position.lerpVectors(p.start,p.end,k);p.m.position.y+=Math.sin(Math.PI*k)*(p.spell?.55:.29);p.m.rotation.set(k*7,k*4,Math.sin(k*6)*.24);if(k>=1){impactPie(p);dropProj(p.m);projs.splice(i,1);}else P(p.m.position.x,p.m.position.y,p.m.position.z,0,-.12,0,.2,.04,p.color,0);continue;}
     if(!p.t.alive||state.phase==='prep'){scene.remove(p.m);dropProj(p.m);projs.splice(i,1);continue;}
     const tx=p.t.px,ty=GY+.8,tz=p.t.pz,dx=tx-p.m.position.x,dy=ty-p.m.position.y,dz=tz-p.m.position.z,d=Math.hypot(dx,dy,dz),st=p.sp*dt;
     if(d<=st+.12){if(p.kind==='pie'){const pos=here(p.t);ring(pos,['#ffca73','#ce8afa'],1.15,24,.6,.075);burst({...pos,y:GY+.65},['#ffd49a','#b978e8'],20,2.1,.07,.55,2);for(const v of foes(p.src))if(dist(v,p.t)<=1.15){hit(p.src,v,p.dmg,{spell:true});if(v===p.t&&p.src.mods.poison)applyPoison(p.src,v);if(p.src.star>=2)v.slowT=1.5;}}else hit(p.src,p.t,p.dmg,{spell:p.spell});scene.remove(p.m);dropProj(p.m);projs.splice(i,1);continue;}
@@ -200,8 +219,8 @@ CAST.fox=u=>{
 };
 const livingKids=u=>state.summons.filter(v=>v.alive&&v.summonType==='goat'&&v.owner===u);
 function summonKids(u,count,revive=false){const i=u.star-1;let made=0;for(let k=0;k<count;k++){const kid=spawnCombat(u,u,'goat',u.maxhp*(revive?.3:.5),u.baseAtk*[.33,.36,.4][i]);if(kid)made++;else break;}return made;}
-CAST.masha=u=>{const t=u.target;if(!t||!t.alive||t.banish)return false;u.lock=.55;const targets=[t,...foes(u).filter(v=>v!==t).sort((a,b)=>dist(u,a)-dist(u,b))].slice(0,u.star===3?3:1);targets.forEach((v,i)=>later(.32+i*.24,()=>{if(u.alive&&v.alive&&!v.banish&&state.phase==='battle')fireProj(u,v,u.atk*1.65*u.mods.spell,'pie','#e3aa65',true);}));};
-CAST.goats=u=>{const n=[2,4,6][u.star-1]-livingKids(u).length;if(n<=0)return false;return summonKids(u,n)>0;};
+CAST.masha=u=>{const t=u.target;if(!t?.alive||t.banish)return false;const targets=[t,...foes(u).filter(v=>v!==t).sort((a,b)=>dist(u,a)-dist(u,b))].slice(0,u.star===3?3:1),cycle=u.star===3?1.25:1.55;u.lock=(targets.length-1)*cycle+cycle*.56+.48+.12;targets.forEach((v,i)=>{const release=(i+ .56)*cycle;later(release,()=>{if(u.alive&&!u.banish&&state.phase==='battle'){const aim=v.alive&&!v.banish?v:nearest(u,foes(u));if(aim)firePie(u,aim,u.atk*1.65*u.mods.spell,true,release);}});});};
+CAST.goats=u=>{const n=[2,4,6][u.star-1]-livingKids(u).length;if(n<=0)return false;u.lock=.72+(n-1)*.13+.14;for(let i=0;i<n;i++)later(.72+i*.13,()=>{if(state.phase==='battle'&&u.alive&&!u.banish)summonKids(u,1);});return true;};
 
 CAST.magpie=u=>{
  const i=u.star-1,all=friends(u),first=all.filter(v=>dist(u,v)<=u.T.rng).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0]||u,chain=[first],seen=new Set(),max=[3,4,5][i];u.fxTarget=first;
@@ -339,6 +358,7 @@ export function battleStep(dt){
         if(u.alive&&w.t2.alive&&!w.t2.banish&&state.phase==='battle'){
           if(inRange(u,w.t2,.085)){
             if(isMelee(u)){if(u.key==='crayfish')caustic(u,w.t2);hit(u,w.t2,u.atk);}
+            else if(u.key==='masha'){firePie(u,w.t2,u.atk,false,1.24*.56);}
             else if(u.forge?.native){const t=w.t2,delay=u.key==='ivasyk'?Math.max(.05,(.82-.43)*Math.min(1,1/(u.T.as*(u.mods.aspd||1)*(u.forge.attackDuration||1)))):.22;later(delay,()=>{if(state.phase==='battle'&&t.alive&&!t.banish)hit(u,t,u.atk);});}
             else if(u.key==='mavka')fireMavkaBolt(u,w.t2);
             else fireProj(u,w.t2,u.atk,u.key==='strilets'?'arrow':'orb',u.key==='strilets'?'#ffd23f':CLSCOL[u.T.cls[0]],false);
@@ -349,7 +369,7 @@ export function battleStep(dt){
       u.blockedT=0;u.route=null;
       if(u.cd<=0&&!u.disarmT){u.cd=1/(u.T.as*u.mods.aspd*(u.hasteT>0?1.25:1)*(u.key==='greywolf'?1+(u.wolfStacks||0)*[.03,.04,.05][u.star-1]:1)*(u.caustic?.until>battleT?1-u.caustic.slow:1)*Math.max(.5,1-(u.poison?.length||0)*.06));u.attackCycle=u.cd;u.attackSeq=(u.attackSeq||0)+1;u.atkT=1;u.fxTarget=t;
         const sp=1.7;if(u.rig)MV.play(u,'attack',sp);
-        const hitTime=u.forge?(u.key==='ivasyk'?.43/(u.forge.attackDuration||1):u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,u.attackCycle):u.rig?.4/sp:(isMelee(u)?.23:.2);
+        const hitTime=u.key==='masha'?1.24*.56/1.48*Math.min(1.48,u.attackCycle):u.forge?(u.key==='ivasyk'?.43/(u.forge.attackDuration||1):u.forge.attackHit||.42)*Math.min(u.forge.attackDuration||1,u.attackCycle):u.rig?.4/sp:(isMelee(u)?.23:.2);
         u.wind={t:hitTime,t2:t};}
     }else if(!u.rooted){const moved=approach(u,t,dt,state.battleUnits);u.moving=moved>1e-4?1:0;}
   }
