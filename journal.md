@@ -252,3 +252,5 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 
 ## 2026-12-12 — ChatGPT: independent goat actors
 - Replaced shared leader rig and group VFX with G0–G6 individual Forge parts and isolated per-actor pose/art tracks. Export normalizes horizontal base offsets and validates all actor roots, duration, attack art and absence of ring commands. Goat rendering now uses explicit attack/cast sequence events, distance-driven walk phase and .10s pose crossfade. Actual spawn uses spectral rising particles, no floor ring. Attack contact at original .48s phase; stats unchanged. Browser visual QA pending.
+
+- Goat detour steering now favors forward progress and continuity instead of repeatedly selecting the opposite direction. In controlled 8v8 and 12v12 melee simulations, abrupt direction reversals fell from 202 to 7 and from 542 to 37 respectively; all units engaged. Other hero navigation unchanged.

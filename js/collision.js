@@ -99,11 +99,23 @@ export function approach(u,t,dt,units){
  const oldX=u.px,oldZ=u.pz;let moved=move(u,mx,mz,units);
  if(moved<step*.30){
   // Move around a transient blocker instead of endlessly pushing into it.
-  for(const a of [Math.PI/5,-Math.PI/5,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,Math.PI*2/3,-Math.PI*2/3,Math.PI]){const c=Math.cos(a),s=Math.sin(a),x=mx*c+mz*s,z=mz*c-mx*s;if(segmentClear(u,u.px,u.pz,u.px+x,u.pz+z,units)){moved+=move(u,x,z,units);break;}}
+  if(u.key==='goats'){
+  const sign=u.detourSide||((u.id||0)%2?1:-1);let best=null;
+  for(const a of [0,sign*Math.PI/6,sign*Math.PI/3,sign*Math.PI/2,-sign*Math.PI/6,-sign*Math.PI/3,-sign*Math.PI/2]){
+   const c=Math.cos(a),s=Math.sin(a),x=mx*c+mz*s,z=mz*c-mx*s;
+   if(!segmentClear(u,u.px,u.pz,u.px+x,u.pz+z,units))continue;
+   const prior=u.steerX===undefined?0:(x*u.steerX+z*u.steerZ)/(Math.hypot(x,z)||1);
+   if(prior<-.2&&(u.blockedT||0)<.24)continue;
+   const score=(dx*x+dz*z)/(d*step)+.65*prior+.10*Math.sign(a)*sign;
+   if(!best||score>best.score)best={x,z,a,score};
+  }
+  if(best){moved+=move(u,best.x,best.z,units);if(best.a)u.detourSide=Math.sign(best.a);}
+  else{u.route=null;u.replan=Math.min(u.replan||0,.07);}
+ }else{for(const a of [Math.PI/5,-Math.PI/5,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,Math.PI*2/3,-Math.PI*2/3,Math.PI]){const c=Math.cos(a),s=Math.sin(a),x=mx*c+mz*s,z=mz*c-mx*s;if(segmentClear(u,u.px,u.pz,u.px+x,u.pz+z,units)){moved+=move(u,x,z,units);break;}}}
  }
  const progress=d-Math.hypot(goal.x-u.px,goal.z-u.pz);u.blockedT=progress<step*.18?(u.blockedT||0)+dt:0;
  if(u.blockedT>.35){u.route=null;u.replan=0;u.routeFailures=(u.routeFailures||0)+1;u.blockedT=0;}
- if(moved>EPS)u.face=Math.atan2(u.px-oldX,u.pz-oldZ);
+ if(moved>EPS){const dx=u.px-oldX,dz=u.pz-oldZ,l=Math.hypot(dx,dz)||1;if(u.key==='goats'){u.steerX=dx/l;u.steerZ=dz/l;}u.face=Math.atan2(dx,dz);}
  return moved;
 }
 export function separate(units,passes=6){
