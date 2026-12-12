@@ -4,7 +4,7 @@ export const isMelee=u=>u.T.melee??u.T.rng<2;
 export const active=u=>u.alive&&!u.banish&&(!u.jump||(u.jy||0)<.45);
 const EPS=1e-6,EDGE=4,GAP=.025;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export const radius=u=>clamp(u.collisionRadius??Math.hypot(u.footprint?.x??.28,u.footprint?.z??.28),.19,.46);
+export const radius=u=>clamp(u.collisionRadius??Math.hypot(u.footprint?.x??.28,u.footprint?.z??.28),.18,.36);
 const centerDist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
 export function overlap(a,b,ax=a.px,az=a.pz,af=0,bx=b.px,bz=b.pz,bf=0){
  const dx=bx-ax,dz=bz-az,d=Math.hypot(dx,dz),depth=radius(a)+radius(b)+GAP-d;
@@ -27,6 +27,8 @@ function penalty(u,x,z,units){
 function segmentClear(u,ax,az,bx,bz,units){
  const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;
  for(const v of units){if(v===u||!active(v))continue;const t=l>EPS?clamp(((v.px-ax)*dx+(v.pz-az)*dz)/l,0,1):0,rr=radius(u)+radius(v)+GAP;
+  const start=(ax-v.px)**2+(az-v.pz)**2,end=(bx-v.px)**2+(bz-v.pz)**2;
+  if(start<rr*rr&&end>start+EPS&&t<=EPS)continue;
   if((ax+dx*t-v.px)**2+(az+dz*t-v.pz)**2<rr*rr-EPS)return false;
  }return true;
 }
@@ -38,7 +40,7 @@ export function move(u,dx,dz,units){
  }return moved;
 }
 export function faceToward(u,angle){u.face=angle;}
-const STEP=.12,N=51,dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const STEP=.14,N=58,dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 class Heap{
  a=[];
  push(v){const a=this.a;a.push(v);let i=a.length-1;while(i){const p=(i-1)>>1;if(a[p].f<=v.f)break;a[i]=a[p];i=p;}a[i]=v;}
@@ -53,7 +55,7 @@ export function planRoute(u,targets,units){
  const point=(i,j)=>[sx+i*STEP,sz+j*STEP],key=(i,j)=>(i+N)* (N*2+1)+j+N;
  const within=(x,z)=>Math.abs(x)<=EDGE-r+EPS&&Math.abs(z)<=EDGE-r+EPS;
  const h=(x,z)=>{let d=Infinity;for(let i=0;i<list.length;i++)d=Math.min(d,Math.max(0,Math.hypot(x-list[i].px,z-list[i].pz)-distances[i]));return d;};
- const reserved=(x,z)=>units.some(v=>v!==u&&active(v)&&v.team===u.team&&v.route?.points?.length&&Math.hypot(x-v.route.points.at(-1).x,z-v.route.points.at(-1).z)<radius(u)+radius(v)+GAP);
+ const reserved=(x,z)=>!u.relaxReservation&&units.some(v=>v!==u&&active(v)&&v.team===u.team&&v.route?.points?.length&&Math.hypot(x-v.route.points.at(-1).x,z-v.route.points.at(-1).z)<radius(u)+radius(v)+GAP);
  const goal=(x,z)=>{if(reserved(x,z))return null;let best=null,score=Infinity;for(let i=0;i<list.length;i++){const t=list[i],d=Math.hypot(x-t.px,z-t.pz);if(d>distances[i]-.006)continue;
   const s=d+(t===u.target?-.08:0);if(s<score){score=s;best=t;}}return best;};
  const direct=list.map(t=>{const dx=t.px-sx,dz=t.pz-sz,d=Math.hypot(dx,dz)||1,rr=attackDistance(u,t)-.025;return {t,d,x:t.px-dx/d*rr,z:t.pz-dz/d*rr};}).sort((a,b)=>a.d-b.d);
@@ -79,11 +81,11 @@ export function chooseTarget(u,enemies,units,dt){
  const valid=t=>t&&t.alive&&!t.banish&&t.team!==u.team;
  if(u.forceTargetT>0){u.forceTargetT-=dt;if(valid(u.preferredTarget)&&inRange(u,u.preferredTarget)){u.target=u.preferredTarget;u.route=null;return u.target;}}
  if(!valid(u.target)){u.target=null;u.route=null;u.replan=0;}
- if(valid(u.target)&&inRange(u,u.target)){u.route=null;u.blockedT=0;return u.target;}
+ if(valid(u.target)&&inRange(u,u.target)){u.route=null;u.blockedT=0;u.routeFailures=0;return u.target;}
  const close=enemies.filter(t=>inRange(u,t)).sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0];if(close){u.route=null;u.target=close;u.blockedT=0;return close;}
  if(u.route&&(!valid(u.route.target)||Math.hypot(u.route.target.px-u.route.tx,u.route.target.pz-u.route.tz)>.28||!u.route.points.length))u.route=null;
- if(u.route?.points.length&&!segmentClear(u,u.px,u.pz,u.route.points[0].x,u.route.points[0].z,units)){u.route=null;}
- if(!u.route&&u.replan<=0){const plan=planRoute(u,enemies,units);u.replan=.45+((Number(u.id)||0)%7)*.055;if(plan){u.route=plan;u.target=plan.target;u.blockedT=0;}else{u.target=enemies.sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0]||null;}}
+ if(u.route?.points.length&&(u.blockedT||0)>.18&&!segmentClear(u,u.px,u.pz,u.route.points[0].x,u.route.points[0].z,units)){u.route=null;u.replan=0;}
+ if(!u.route&&u.replan<=0){u.relaxReservation=(u.routeFailures||0)>=1;const plan=planRoute(u,enemies,units);u.relaxReservation=false;u.routeFailures=plan?0:(u.routeFailures||0)+1;u.replan=.45+((Number(u.id)||0)%7)*.055;if(plan){u.route=plan;u.target=plan.target;u.blockedT=0;}else{u.target=enemies.sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0]||null;}}
  if(!valid(u.target))u.target=enemies.sort((a,b)=>centerDist(u,a)-centerDist(u,b))[0]||null;
  return u.target;
 }
@@ -100,7 +102,7 @@ export function approach(u,t,dt,units){
   for(const a of [Math.PI/5,-Math.PI/5,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2,Math.PI*2/3,-Math.PI*2/3,Math.PI]){const c=Math.cos(a),s=Math.sin(a),x=mx*c+mz*s,z=mz*c-mx*s;if(segmentClear(u,u.px,u.pz,u.px+x,u.pz+z,units)){moved+=move(u,x,z,units);break;}}
  }
  const progress=d-Math.hypot(goal.x-u.px,goal.z-u.pz);u.blockedT=progress<step*.18?(u.blockedT||0)+dt:0;
- if(u.blockedT>.35){u.route=null;u.replan=Math.min(u.replan||0,.12);u.blockedT=0;}
+ if(u.blockedT>.35){u.route=null;u.replan=0;u.routeFailures=(u.routeFailures||0)+1;u.blockedT=0;}
  if(moved>EPS)u.face=Math.atan2(u.px-oldX,u.pz-oldZ);
  return moved;
 }

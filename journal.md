@@ -232,3 +232,8 @@ Export original Forge glow/ribbon/ring/ground commands, including Grey Wolf, Mav
 - Checked previous published Forge export: all 21 source heroes emitted VFX; current ability registry contains all of those IDs. This is coverage, not pixel parity or full passive QA. Browser shader compilation and combat FPS not yet visually verified.
 
 - Native art schema 5: exact Sirko/Ram studio Canvas functions generated from current Forge source (viewport and silhouette mask supplied by game); raw art descriptors including streams, shields, arcs and trails kept intact. Magpie edge surfaces, layered lightning and rune crosses preserved. Primary aura made continuous. Ground art is masked using actual unit silhouette. Buffers now allocate on demand instead of reserving 72k vertices per layer for every hero. Water pools lifted to the actual board surface.
+
+## 2026-12-12 — ChatGPT: combat regression recovery / clean Forge export
+- Reduced circular navigation footprint cap from .46 to .36 without resizing visuals; permit egress from residual overlaps, cover full board, keep valid routes, retry without soft reservations when no path exists.
+- Attack cooldown advances during windup, cast and crowd control. Disarm/stun cancels pending attacks. Attack sequence and cycle synchronize the Forge pose with actual attack timing; walking no longer continues to play a stale recovery pose. All Q handlers, cast VFX, spectral and poison shaders retained.
+- Suppress training dummy/ruler/range geometry during smooth VFX export while retaining gameplay effects and native art. New cache version. Browser QA still required.

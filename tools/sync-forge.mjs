@@ -91,7 +91,7 @@ try{
             else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
             else if(hero==='magpie'&&window.__gameMagpieArt)cmd.push(...window.__gameMagpieArt(t));
             else for(const p of particles){
-             if(p.forgeSolid||!Array.isArray(p.p)||!p.p.every(Number.isFinite))continue;
+             if(p.forgeSolid||p.debug||p.guide||p.trainingGuide||!Array.isArray(p.p)||!p.p.every(Number.isFinite))continue;
              if(p.waterFX){native.push({kind:'water',type:p.waterFX,p:p.p,scale:p.scale||[p.s,p.s,p.s],rot:p.rot||[0,0,0,1],col:p.col,a:p.em});continue;}
              if(p.art&&typeof p.art==='object'&&['ramrider','sirko'].includes(hero)){native.push({kind:'nativeArt',p:p.p,a:p.em,art:p.art});continue;}
              if(p.art&&typeof p.art==='object'){
@@ -108,7 +108,8 @@ try{
             }
             // Merge actual studio smooth commands with explicit art descriptors.
             if(!['greywolf','mavka','magpie','ivasyk'].includes(hero)&&window.forgeSmoothQA){
-             window.forgeSmoothQA.capture();const smooth=window.forgeSmoothQA.commands();
+             const savedVisuals=[trainingVisuals,dragonTrainingVisuals,duckTrainingVisuals,mashaTrainingVisuals];
+             let smooth;try{trainingVisuals=dragonTrainingVisuals=duckTrainingVisuals=mashaTrainingVisuals=()=>[];window.forgeSmoothQA.capture();smooth=window.forgeSmoothQA.commands();}finally{[trainingVisuals,dragonTrainingVisuals,duckTrainingVisuals,mashaTrainingVisuals]=savedVisuals;}
              // Common commands are already processed by the studio; keep only explicit native art from the fallback conversion.
              if(!particles.some(p=>p.art))cmd=smooth;else cmd.push(...smooth);
             }
@@ -116,6 +117,7 @@ try{
             const n3=x=>Math.round(x*1000)/1000,pt=p=>p&&p.length>=3&&p.every(Number.isFinite)?[n3(p[0]-dx),n3(p[1]),n3(p[2]-dz)]:null;
             const valid=[];
             for(const o of cmd){
+             if(o.debug||o.guide||o.trainingGuide)continue;
              const col=typeof o.col==='string'?o.col:'#ffffff',a=n3(Math.max(0,Math.min(1,o.a??.6))),smoke=o.smoke?1:0;if(a<.015)continue;
              if(o.kind==='nativeArt'){const pos=pt(o.p),d={...o.art};if(pos){for(const k of ['tail','src','dst'])if(Array.isArray(d[k]))d[k]=pt(d[k]);for(const k of ['points','pts'])if(Array.isArray(d[k]))d[k]=d[k].map(pt).filter(Boolean);if(d.strips)d.strips=d.strips.map(s=>s.map(pt)).filter(s=>s.every(Boolean));valid.push([6,hero,a,0,pos,d]);}}
              else if(o.kind==='water'){const pos=pt(o.p);if(pos)valid.push([4,col,a,0,o.type,pos,o.scale.map(n3),o.rot.map(n3)]);}
