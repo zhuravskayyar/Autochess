@@ -15,7 +15,15 @@ const server=http.createServer(async(req,res)=>{
   if(!file.startsWith(root+path.sep))throw Error('path');
   let body=await fs.readFile(file);
   if(pathname==='/'||pathname.endsWith('.html')){body=Buffer.from(body.toString('utf8').replace('document.head.appendChild(script);','/* optional Three renderer omitted by offline export */'));}
-  if(pathname.endsWith('/studio-ui.js'))body=Buffer.from(body.toString('utf8').replace('window.magpieNativeDraw=magpieNativeDraw;','window.__gameMagpieArt=magpieArt;window.magpieNativeDraw=magpieNativeDraw;'));
+  if(pathname.endsWith('/studio-ui.js')){
+   let code=body.toString('utf8');
+   const ringSource='function groundBand(x,z,y,r,width,col,em,n=48,phase=0){';
+   if(!code.includes(ringSource))throw Error('Kotsky ring source changed: review game export');
+   code=code.replace(ringSource,ringSource+'return;\n // game export: preserve shadow currents and saber trails, not perimeter rings');
+   code=code.replace("if(clip!=='death')shadowAura(t,lite);","if(clip!=='death'&&clip!=='cast')shadowAura(t,lite);");
+   code=code.replace('window.magpieNativeDraw=magpieNativeDraw;','window.__gameMagpieArt=magpieArt;window.magpieNativeDraw=magpieNativeDraw;');
+   body=Buffer.from(code);
+  }
   res.setHeader('content-type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'application/octet-stream');res.end(body);
  }catch(e){res.statusCode=404;res.end();}
 });
@@ -67,8 +75,8 @@ try{
      star=rank;viewer.star=rank;viewer._forgeTransition=null;viewer._forgeDisplayed=null;training.enabled=false;training.cache='';
      const records={};ranks[rank]=records;
      let anchor=null;
-     for(const c of clips)for(let variant=0;variant<(c==='attack'?3:1);variant++){
-       star=rank;viewer.star=rank;training.enabled=false;training.cache='';setClip(c);training.enabled=false;training.cache='';paused=true;attackIndex=variant;viewer._forgeTransition=null;viewer._forgeAutoVariant=false;
+     for(const c of clips)for(let variant=0;variant<(c==='attack'?(hero==='kotsky'?4:3):1);variant++){
+       star=rank;viewer.star=rank;training.enabled=false;training.cache='';setClip(c);training.enabled=false;training.cache='';paused=true;attackIndex=variant+(hero==='kotsky'?1:0);viewer._forgeTransition=null;viewer._forgeAutoVariant=false;
        // The current game does not implement the rank-three duck transformation state.
        if(hero==='duckhealer'&&rank===3){viewer._duckRound={girl:true,transforming:false};viewer.star=3;}
        if(hero==='masha')mashaPoisonTier=0;
@@ -82,7 +90,7 @@ try{
          const root=matrices[0];if(!anchor)anchor=[root[12],root[14]];
          // Gameplay owns locomotion. Retain the local pose, not preview movement across the stage.
          const dx=c==='idle'?0:root[12]-anchor[0],dz=c==='idle'?0:root[14]-anchor[1];
-         for(let mi=0;mi<matrices.length;mi++){const m=matrices[mi],actor=hero==='goats'?names[mi].match(/^G([0-6])/):null,base=actor?viewer.W[viewer.jidx['G'+actor[1]+'Base']]:null;for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(j===9)v-=base?base[12]:dx;if(j===11)v-=base?base[14]:dz;values.push(quant(v,j));}}
+         for(let mi=0;mi<matrices.length;mi++){const m=matrices[mi],actor=hero==='goats'?names[mi].match(/^G([0-6])/):null,base=actor?viewer.W[viewer.jidx['G'+actor[1]+'Base']]:null;for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(hero==='masha'&&names[mi]==='Pie'&&j===10&&!viewer._mashaPieHeld)v=-30;if(j===9)v-=base?base[12]:dx;if(j===11)v-=base?base[14]:dz;values.push(quant(v,j));}}
          if(actorArt){
            // Original individual weapon/hand bursts and foot dust, without the lab formation,
            // dummy markers or fictitious spawn circles. Actual summons emit at their real spawn.
@@ -107,12 +115,12 @@ try{
          if(c!=='death'){
            particles=[];flash=0;
            try{
-            training.enabled=hero!=='goats'&&['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
+            training.enabled=hero!=='goats'&&hero!=='kotsky'&&['attack','cast','hit'].includes(c);training.preset='auto';training.cache='';
             reference=Number(trainingDistance())||reference||3.6;
             // The runtime owns projectile flight, impact and poison, not the training dummy.
-            const savedPie=hero==='masha'?[mashaPieV5,mashaExplosionV6,mashaPoisonFX]:null;
-            try{if(savedPie){mashaPieV5=mashaExplosionV6=mashaPoisonFX=()=>{};}forgeSampleEffects(0,t,duration,false);}
-            finally{if(savedPie)[mashaPieV5,mashaExplosionV6,mashaPoisonFX]=savedPie;}
+            const savedPie=hero==='masha'?[mashaPieV5,mashaExplosionV6,mashaPoisonFX,mashaV5Ring]:null;
+            try{if(savedPie){mashaPieV5=mashaExplosionV6=mashaPoisonFX=mashaV5Ring=()=>{};}forgeSampleEffects(0,t,duration,false);}
+            finally{if(savedPie)[mashaPieV5,mashaExplosionV6,mashaPoisonFX,mashaV5Ring]=savedPie;}
             let cmd=[],native=[];
             if(hero==='greywolf'&&window.greyWolfQA)cmd.push(...window.greyWolfQA.fxCommands());
             else if(hero==='mavka'&&window.mavkaQA)cmd.push(...window.mavkaQA.commands());
@@ -166,7 +174,7 @@ try{
              }
              if(hero==='mavka'&&c==='cast')for(let j=startIndex;j<valid.length;j++)valid[j].push(o.healScope||'caster');
             }
-            const unique=Array.from(new Map(valid.map(o=>[JSON.stringify(o),o])).values());
+            const unique=Array.from(new Map(valid.filter(o=>!['masha','kotsky'].includes(hero)||![2,9].includes(o[0])).map(o=>[JSON.stringify(o),o])).values());
             art.push(unique);
            }catch(e){fxErrors.push({rank,clip:c,variant,frame:i,error:String(e)});art.push([]);}
            finally{training.enabled=false;training.cache='';}
@@ -179,7 +187,7 @@ try{
    if(hero==='masha'){
      for(let rank=1;rank<=3;rank++){star=rank;viewer.star=rank;impactArt[rank]={};
        for(const spell of [false,true]){const duration=spell?1.38:.32,n=Math.ceil(duration*30)+1,art=[];
-         for(let i=0;i<n;i++){particles=[];mashaExplosionV6([0,1.28,0],duration*i/(n-1),spell,0);
+         for(let i=0;i<n;i++){particles=[];const shock=mashaShock;try{mashaShock=()=>{};mashaExplosionV6([0,1.28,0],duration*i/(n-1),spell,0);}finally{mashaShock=shock;}
            const commands=[];for(const p of particles){if(!p.forgeSolid&&Array.isArray(p.p)&&p.p.every(Number.isFinite))window.forgeSmoothQA.convert(p,commands);}
            const frame=[];for(const o of commands){const a=Math.max(0,Math.min(1,o.a??.6)),s=o.smoke?1:0,c=o.col||'#fff';if(a<.015)continue;
              if(o.kind==='glow')frame.push([0,c,a,s,o.r,o.p]);
@@ -233,6 +241,7 @@ try{
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
+  if(hero==='masha'||hero==='kotsky')for(const rank of [1,2,3]){const tracks=a.ranks[rank];for(const [clip,track] of Object.entries(tracks)){if(track.art.some(frame=>frame.some(o=>o[0]===2||o[0]===9)))throw Error('Decorative ring leaked '+hero+' '+rank+' '+clip);}if(hero==='masha'){const track=tracks.attack0,names=a.model.joints.map(j=>j.n),span=names.length*24,offset=names.indexOf('Pie')*24+20,bytes=Buffer.from(track.frames,'base64');if(offset<20||bytes.readInt16LE(offset)>-512||!Array.from({length:track.n},(_,i)=>bytes.readInt16LE(i*span+offset)).some(v=>v>0))throw Error('Masha held pie visibility not exported '+rank);if(!a.impactArt[rank].cast.art.some(frame=>frame.some(o=>o[0]===0)))throw Error('Missing Masha explosion bloom '+rank);}else if(!tracks.attack3?.art.some(frame=>frame.length))throw Error('Missing fourth Kotsky attack '+rank);}
   if(hero==='mavka')for(const rank of [1,2,3]){const art=a.ranks[rank].cast.art;let found=false;for(const frame of art){const rings=frame.filter(o=>o[0]===2);if(rings.length>1||rings.some(o=>o.at(-1)!=='target'||Math.abs(o[6][0])>.01||Math.abs(o[6][2]-2.2)>.15))throw Error('Mavka heal ring must belong to one target');if(rings.length)found=true;}if(!found)throw Error('Missing Mavka heal ring '+rank);}
   if(hero==='goats')for(const rank of [1,2,3]){
     const tracks=a.ranks[rank],names=a.model.joints.map(j=>j.n),span=names.length*24;
@@ -253,6 +262,6 @@ try{
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:7,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:8,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
