@@ -52,26 +52,34 @@ export function planRoute(u,targets,units){
  const list=targets.filter(t=>t&&t.alive&&!t.banish);if(!list.length)return null;
  const sx=u.px,sz=u.pz,r=radius(u),obstacles=units.filter(v=>v!==u&&active(v));
  const distances=list.map(t=>attackDistance(u,t));
+ // Immutable local broadphase for this search only. Every circle is indexed into all
+ // buckets its expanded collision bounds touch, so exact segment tests are unchanged.
+ const grid=new Map(),cell=1,gridKey=(x,z)=>(x+16)*32+z+16;
+ for(const v of obstacles){const rr=r+radius(v)+GAP,o={x:v.px,z:v.pz,rr2:rr*rr};for(let ix=Math.floor(v.px-rr);ix<=Math.floor(v.px+rr);ix++)for(let iz=Math.floor(v.pz-rr);iz<=Math.floor(v.pz+rr);iz++){const id=gridKey(ix,iz);let bucket=grid.get(id);if(!bucket)grid.set(id,bucket=[]);bucket.push(o);}}
+ let stamp=0;
+ const clear=(ax,az,bx,bz)=>{const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz,mark=++stamp;
+ for(let ix=Math.floor(Math.min(ax,bx)/cell);ix<=Math.floor(Math.max(ax,bx)/cell);ix++)for(let iz=Math.floor(Math.min(az,bz)/cell);iz<=Math.floor(Math.max(az,bz)/cell);iz++){const bucket=grid.get(gridKey(ix,iz));if(!bucket)continue;for(const o of bucket){if(o.stamp===mark)continue;o.stamp=mark;const t=l>EPS?clamp(((o.x-ax)*dx+(o.z-az)*dz)/l,0,1):0,start=(ax-o.x)**2+(az-o.z)**2,end=(bx-o.x)**2+(bz-o.z)**2;if(start<o.rr2&&end>start+EPS&&t<=EPS)continue;if((ax+dx*t-o.x)**2+(az+dz*t-o.z)**2<o.rr2-EPS)return false;}}return true;};
+ const reservations=u.relaxReservation?[]:units.filter(v=>v!==u&&active(v)&&v.team===u.team&&v.route?.points?.length).map(v=>({p:v.route.points.at(-1),r2:(r+radius(v)+GAP)**2}));
  const point=(i,j)=>[sx+i*STEP,sz+j*STEP],key=(i,j)=>(i+N)* (N*2+1)+j+N;
  const within=(x,z)=>Math.abs(x)<=EDGE-r+EPS&&Math.abs(z)<=EDGE-r+EPS;
  const h=(x,z)=>{let d=Infinity;for(let i=0;i<list.length;i++)d=Math.min(d,Math.max(0,Math.hypot(x-list[i].px,z-list[i].pz)-distances[i]));return d;};
- const reserved=(x,z)=>!u.relaxReservation&&units.some(v=>v!==u&&active(v)&&v.team===u.team&&v.route?.points?.length&&Math.hypot(x-v.route.points.at(-1).x,z-v.route.points.at(-1).z)<radius(u)+radius(v)+GAP);
+ const reserved=(x,z)=>reservations.some(v=>(x-v.p.x)**2+(z-v.p.z)**2<v.r2);
  const goal=(x,z)=>{if(reserved(x,z))return null;let best=null,score=Infinity;for(let i=0;i<list.length;i++){const t=list[i],d=Math.hypot(x-t.px,z-t.pz);if(d>distances[i]-.006)continue;
   const s=d+(t===u.target?-.08:0);if(s<score){score=s;best=t;}}return best;};
  const direct=list.map(t=>{const dx=t.px-sx,dz=t.pz-sz,d=Math.hypot(dx,dz)||1,rr=attackDistance(u,t)-.025;return {t,d,x:t.px-dx/d*rr,z:t.pz-dz/d*rr};}).sort((a,b)=>a.d-b.d);
- for(const q of direct){if(q.d<=attackDistance(u,q.t))return {target:q.t,points:[],tx:q.t.px,tz:q.t.pz};if(!reserved(q.x,q.z)&&within(q.x,q.z)&&segmentClear(u,sx,sz,q.x,q.z,obstacles))return {target:q.t,points:[{x:q.x,z:q.z}],tx:q.t.px,tz:q.t.pz};}
+ for(const q of direct){if(q.d<=attackDistance(u,q.t))return {target:q.t,points:[],tx:q.t.px,tz:q.t.pz};if(!reserved(q.x,q.z)&&within(q.x,q.z)&&clear(sx,sz,q.x,q.z))return {target:q.t,points:[{x:q.x,z:q.z}],tx:q.t.px,tz:q.t.pz};}
  const open=new Heap(),seen=new Map(),start={i:0,j:0,g:0,f:h(sx,sz),prev:null};open.push(start);seen.set(key(0,0),0);
  let count=0;
  while(open.a.length&&count++<4500){
    const cur=open.pop();if(cur.g>seen.get(key(cur.i,cur.j))+EPS)continue;
    const [x,z]=point(cur.i,cur.j),t=goal(x,z);
    if(t&&cur.prev){const raw=[];let p=cur;while(p.prev){const [x,z]=point(p.i,p.j);raw.push({x,z});p=p.prev;}raw.reverse();
-    const points=[];let ax=sx,az=sz;for(let i=0;i<raw.length;){let j=raw.length-1;while(j>i&&!segmentClear(u,ax,az,raw[j].x,raw[j].z,obstacles))j--;const p=raw[j];points.push(p);ax=p.x;az=p.z;i=j+1;}
+    const points=[];let ax=sx,az=sz;for(let i=0;i<raw.length;){let j=raw.length-1;while(j>i&&!clear(ax,az,raw[j].x,raw[j].z))j--;const p=raw[j];points.push(p);ax=p.x;az=p.z;i=j+1;}
     return {target:t,points,tx:t.px,tz:t.pz};
    }
    for(const [di,dj] of dirs){const i=cur.i+di,j=cur.j+dj,id=key(i,j),[nx,nz]=point(i,j);if(Math.abs(i)>N||Math.abs(j)>N||!within(nx,nz))continue;
     const g=cur.g+STEP*Math.hypot(di,dj);if(g>=(seen.get(id)??Infinity)-EPS)continue;
-    if(!segmentClear(u,x,z,nx,nz,obstacles))continue;
+    if(!clear(x,z,nx,nz))continue;
     seen.set(id,g);open.push({i,j,g,f:g+h(nx,nz),prev:cur});
    }
  }return null;
