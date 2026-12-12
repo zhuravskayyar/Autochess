@@ -74,15 +74,36 @@ try{
        if(hero==='masha')mashaPoisonTier=0;
        if(hero==='goats')training.enabled=false;
        const duration=clipDuration();if(!Number.isFinite(duration)||duration<=0||duration>30)throw Error(hero+' invalid duration '+c+' '+duration);
-       const n=Math.max(2,Math.ceil(duration*24)+1),values=[],art=[];let reference=0;
+       const n=Math.max(2,Math.ceil(duration*24)+1),values=[],art=[],actorArt=hero==='goats'?Array.from({length:1+2*rank},()=>[]):null;let reference=0;
        for(let i=0;i<n;i++){
-         const t=duration*i/(n-1);clock=t;training.enabled=hero!=='goats'&&['attack','cast','hit'].includes(c);training.preset='auto';forgeSamplePose(t,duration,false);
+         const t=duration*i/(n-1);clock=t;training.enabled=hero!=='goats'&&['attack','cast','hit'].includes(c);training.preset='auto';if(hero==='goats')goatsPoseBase(t);else forgeSamplePose(t,duration,false);
          const matrices=names.map(name=>viewer.W[viewer.jidx[name]]);
          if(matrices.some(m=>!m||Array.from(m).some(x=>!Number.isFinite(x))))throw Error(hero+' invalid pose '+rank+' '+c+' '+i);
          const root=matrices[0];if(!anchor)anchor=[root[12],root[14]];
          // Gameplay owns locomotion. Retain the local pose, not preview movement across the stage.
          const dx=c==='idle'?0:root[12]-anchor[0],dz=c==='idle'?0:root[14]-anchor[1];
-         for(const m of matrices)for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(j===9)v-=dx;if(j===11)v-=dz;values.push(quant(v,j));}
+         for(let mi=0;mi<matrices.length;mi++){const m=matrices[mi],actor=hero==='goats'?names[mi].match(/^G([0-6])/):null,base=actor?viewer.W[viewer.jidx['G'+actor[1]+'Base']]:null;for(let j=0;j<slots.length;j++){let v=m[slots[j]];if(j===9)v-=base?base[12]:dx;if(j===11)v-=base?base[14]:dz;values.push(quant(v,j));}}
+         if(actorArt){
+           // Original individual weapon/hand bursts and foot dust, without the lab formation,
+           // dummy markers or fictitious spawn circles. Actual summons emit at their real spawn.
+           for(let gi=0;gi<actorArt.length;gi++){
+             particles=[];const pre='G'+gi,base=viewer.W[viewer.jidx[pre+'Base']],g=gi?'#a7d9ff':'#f5c46a',w=gi?'#f1faff':'#fbe6ae';
+             if(c==='attack'&&t>.40&&t<.78){
+               const u=(t-.40)/.38,m=viewer.W[viewer.jidx[pre+'HandR']],p=vfxPoint(m,0,[.62,.42,.16,.40,.78,.12,-.22][gi],.05);
+               fxBurst(p,u,41+gi,[w,g,gi?'#629aca':'#ba513b'],gi?12:19);
+               for(let z=0;z<8;z++){const th=z*.19+u*1.1;vfxP([p[0]+Math.cos(th)*.35,p[1]+Math.sin(th)*.19,p[2]+Math.sin(th)*.28],.036,w,1);}
+             }else if(c==='cast'&&gi===0&&t>.42&&t<1.38){
+               const p=vfxPoint(viewer.W[viewer.jidx.G0HandL],0,0,.48);fxBurst(p,(t-.42)/.92,55,[w,g,'#ba513b'],18);
+             }else if(c==='walk'){
+               const phase=(t%.5)/.5,foot=viewer.W[viewer.jidx[pre+'Foot'+(t<.5?'L':'R')]],p=vfxPoint(foot,0,-.04,0);
+               fxBurst([p[0],.045,p[2]],phase,21+gi,['#bca181','#c6ab83'],3);
+             }
+             const cmds=[];for(const p of particles)if(!p.forgeSolid&&p.p?.every(Number.isFinite))window.forgeSmoothQA.convert(p,cmds);
+             const pt=p=>[p[0]-base[12],p[1],p[2]-base[14]].map(v=>Math.round(v*1000)/1000),frame=[];
+             for(const o of cmds){const alpha=Math.max(0,Math.min(1,o.a??.6)),sm=o.smoke?1:0,col=o.col||'#fff';if(alpha<.015)continue;if(o.kind==='glow')frame.push([0,col,alpha,sm,o.r,pt(o.p)]);else if(o.kind==='ground')frame.push([3,col,alpha,sm,o.rx,o.rz,pt(o.p)]);else if(o.kind==='ribbon'&&o.pts?.length>1)frame.push([1,col,alpha,sm,o.w,o.pts.map(pt)]);}
+             actorArt[gi].push(frame);
+           }art.push(actorArt[0].at(-1));continue;
+         }
          if(c!=='death'){
            particles=[];flash=0;
            try{
@@ -151,7 +172,7 @@ try{
            finally{training.enabled=false;training.cache='';}
          }
        }
-       const key=c==='attack'?c+variant:c;records[key]={duration,n,frames:pack(values),art,reference};
+       const key=c==='attack'?c+variant:c;records[key]={duration,n,frames:pack(values),art,reference,...(actorArt?{actorArt}: {})};
        if(c==='idle')idle[rank]={duration,n:1,frames:pack(values.slice(0,names.length*12))};
      }
    }
@@ -213,6 +234,16 @@ try{
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
   if(hero==='mavka')for(const rank of [1,2,3]){const art=a.ranks[rank].cast.art;let found=false;for(const frame of art){const rings=frame.filter(o=>o[0]===2);if(rings.length>1||rings.some(o=>o.at(-1)!=='target'||Math.abs(o[6][0])>.01||Math.abs(o[6][2]-2.2)>.15))throw Error('Mavka heal ring must belong to one target');if(rings.length)found=true;}if(!found)throw Error('Missing Mavka heal ring '+rank);}
+  if(hero==='goats')for(const rank of [1,2,3]){
+    const tracks=a.ranks[rank],names=a.model.joints.map(j=>j.n),span=names.length*24;
+    for(const [name,track] of Object.entries(tracks)){
+      if(track.actorArt?.length!==1+rank*2||track.actorArt.some(frames=>frames.length!==track.n||frames.some(frame=>frame.some(o=>o[0]===2||o[0]===9))))throw Error('Goat actor VFX isolation failed '+rank+' '+name);
+      const data=Buffer.from(track.frames,'base64');
+      for(let gi=0;gi<1+rank*2;gi++){const offset=names.indexOf('G'+gi+'Base')*24;if(offset<0)throw Error('Missing goat actor');for(let i=0;i<track.n;i++)if(data.readInt16LE(i*span+offset+18)!==0||data.readInt16LE(i*span+offset+22)!==0)throw Error('Goat animation root drift '+rank+' '+name+' '+gi);}
+    }
+    if(Math.abs(tracks.attack0.duration-1.04)>.001||Math.abs(tracks.walk.duration-1)>.001||Math.abs(tracks.cast.duration-2.25)>.001)throw Error('Goat training duration leaked '+rank);
+    if(tracks.attack0.actorArt.some(frames=>!frames.some(frame=>frame.length)))throw Error('Missing individual goat attack FX '+rank);
+  }
   if(a.fxErrors.length)throw Error('VFX capture errors '+hero+' '+JSON.stringify(a.fxErrors.slice(0,5))+' total '+a.fxErrors.length);
   if(['ramrider','sirko'].includes(hero)&&!a.ranks[1].cast.art.some(frame=>frame.some(c=>c[0]===6)))throw Error('Native art missing '+hero);
   if(hero==='ivasyk')for(const rank of [1,2,3])for(const clip of ['idle','walk','attack0','attack1','attack2','cast'])if(!a.ranks[rank][clip].art.some(frame=>frame.some(c=>c[0]===4)))throw Error('Native water missing '+rank+' '+clip);
@@ -222,6 +253,6 @@ try{
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:6,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:7,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
