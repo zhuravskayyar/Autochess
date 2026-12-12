@@ -230,7 +230,7 @@ try{
   for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max);}
   const dims=max.map((v,i)=>v-min[i]),center=max.map((v,i)=>(v+min[i])*.5);
   for(const key of ['idle','walk']){const t=tracks[key];for(let i=0;i<t.n;i++)bounds(t,i,min,max,center);}
-  const rawDiameter=2*Math.sqrt(maxR2),scale=unitScale(dims[1],rawDiameter,rank);
+  const rawDiameter=2*Math.sqrt(maxR2),scale=unitScale(dims[1],rawDiameter,rank,hero);
   if(!Number.isFinite(rawDiameter)||rawDiameter<=0||!Number.isFinite(scale)||scale<=0||rawDiameter*scale>UNIT_DIAMETER+1e-6)throw Error('Cell fit failed '+hero+' '+rank);
   let peak=-Infinity,attackHit=.42;const t=tracks.attack1;
   for(let i=0;i<t.n;i++){const fraction=i/(t.n-1);if(fraction<.16||fraction>.74)continue;const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];bounds(t,i,lo,hi);if(hi[2]>peak){peak=hi[2];attackHit=fraction;}}
