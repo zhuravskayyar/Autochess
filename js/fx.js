@@ -30,7 +30,7 @@ export function updateParticles(dt){
     const p=parts[i],k=p.life/p.max,s=p.size*Math.min(1,k*2.4),mesh=p.voxel?debris:pmesh,index=p.voxel?voxelN++:smoothN++;
     dummy.position.set(p.x,p.y,p.z);dummy.scale.setScalar(s);if(p.voxel){p.rx+=dt*4;p.ry+=dt*6;p.rz+=dt*3;dummy.rotation.set(p.rx,p.ry,p.rz);}else dummy.rotation.set(0,0,0);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);mesh.setColorAt(index,p.c);
   }
-  pmesh.count=smoothN;debris.count=voxelN;for(const m of [pmesh,debris]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+  pmesh.count=smoothN;debris.count=voxelN;for(const m of [pmesh,debris]){if(!m.count)continue;for(const a of [m.instanceMatrix,m.instanceColor])if(a){a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true;}}
 }
 export const timers=[];
 export const later=(t,fn)=>timers.push({t,fn});

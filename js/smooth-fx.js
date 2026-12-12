@@ -30,7 +30,7 @@ export function smoothFX(root,u){
   if(commands.some(o=>o[0]===6))native??=nativeArtLayer(root,u);native?.update(commands,point);
   const cost=o=>o[0]===1?Math.max(0,o[5].length-1)*6:o[0]===2?Math.max(48,o[7]||64)*6:o[0]===5?Math.max(0,o[4].length-1)*6:o[0]===7?Math.max(0,o[4].length-1)*12:o[0]===8?12:o[0]===9?18:o[0]===0||o[0]===3?6:0;
   for(let i=0;i<2;i++)reserve(bs[i],Math.min(CAP,commands.filter(o=>(o[3]?1:0)===i).reduce((n,o)=>n+cost(o),0)));
-  function vertex(b,p,a,s,t,k){if(b.n>=b.capacity)return;let i=b.n++;b.pos.set(p,i*3);b.rgba.set([color.r,color.g,color.b,a],i*4);b.uv.set([s,t,k],i*3);}
+  function vertex(b,p,a,s,t,k){if(b.n>=b.capacity)return;let i=b.n++;let j=i*3,h=i*4;b.pos[j]=p[0];b.pos[j+1]=p[1];b.pos[j+2]=p[2];b.rgba[h]=color.r;b.rgba[h+1]=color.g;b.rgba[h+2]=color.b;b.rgba[h+3]=a;b.uv[j]=s;b.uv[j+1]=t;b.uv[j+2]=k;}
   function quad(b,a,c,d,e,alpha,kind=1){if(b.n+6>b.capacity)return;vertex(b,a,alpha,-1,-1,kind);vertex(b,c,alpha,1,-1,kind);vertex(b,d,alpha,1,1,kind);vertex(b,a,alpha,-1,-1,kind);vertex(b,d,alpha,1,1,kind);vertex(b,e,alpha,-1,1,kind);}
   const offset=(p,a,x,b,y)=>[p[0]+a.x*x+b.x*y,p[1]+a.y*x+b.y*y,p[2]+a.z*x+b.z*y];
   function stroke(b,pts,w,alpha){
@@ -51,7 +51,7 @@ export function smoothFX(root,u){
    else if(kind===8){const p=o[5],r=o[4],w=r*.22;stroke(b,[[p[0],p[1]-r,p[2]],[p[0],p[1]+r,p[2]]],w,alpha);stroke(b,[[p[0]-r*.7,p[1],p[2]],[p[0]+r*.7,p[1],p[2]]],w,alpha);}
    else if(kind===9){const p=point(o[5]),r=o[4];p[1]=Math.max(p[1],(-root.position.y+.03)/scale);for(let i=0;i<6;i++){const a=i*Math.PI/3+.18,at=(rad,ang)=>[p[0]+Math.cos(ang)*rad,p[1],p[2]+Math.sin(ang)*rad];vertex(b,at(r*.73,a),alpha*.6,0,0,1);vertex(b,at(r*.94,a-.12),alpha,0,0,1);vertex(b,at(r*.94,a+.12),alpha,0,0,1);}}
   }
-  for(const b of bs){b.mesh.visible=b.n>0;b.g.setDrawRange(0,b.n);if(b.n){for(const k of ['position','rgba','shape'])b.g.attributes[k].needsUpdate=true;}}
+  for(const b of bs){b.mesh.visible=b.n>0;b.g.setDrawRange(0,b.n);if(b.n){for(const k of ['position','rgba','shape']){const a=b.g.attributes[k];a.clearUpdateRanges();a.addUpdateRange(0,b.n*a.itemSize);a.needsUpdate=true;}}}
  }
  return {update,dispose(){water?.dispose();native?.dispose();for(const b of bs){root.remove(b.mesh);b.g.dispose();}}};
 }
