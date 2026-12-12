@@ -24,8 +24,8 @@ function placeAura(e){
 function surface(){const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return {canvas,ctx,texture};}
 export function nativeArtLayer(root,u){const entry={root,u,commands:[],point:p=>p,cache:{},aura:null,auraCommand:null};layers.add(entry);return {update(commands,point){const art=commands.filter(o=>o[0]===6);entry.auraCommand=u.key==='sirko'?art.find(o=>o[5]?.kind==='seal'&&o[5]?.mode==='aura'):null;if(entry.auraCommand&&!entry.aura)entry.aura=makeAura(root);entry.commands=art.filter(o=>!(u.key==='sirko'&&o[5]?.kind==='seal'&&o[5]?.mode==='aura'));entry.point=point;placeAura(entry);},dispose(){if(entry.aura){root.remove(entry.aura);entry.aura.material.dispose();}layers.delete(entry);}};}
 const visible=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;};
+export function syncNativeWorldArt(){for(const e of layers)placeAura(e);}
 export function prepareNativeArt(renderer,camera){
- for(const e of layers)placeAura(e);
  const active=native?[...layers].filter(e=>e.commands.length&&visible(e.root)):[];
  if(!active.length)return null;
  surfaces??={ground:surface(),air:surface()};renderer.getDrawingBufferSize(buffer);
