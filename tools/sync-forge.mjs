@@ -2,6 +2,7 @@
 // Usage: node tools/sync-forge.mjs /path/to/character-forge/docs assets/forge-live COMMIT
 import fs from 'node:fs/promises';
 import {unitScale,UNIT_DIAMETER,cornerRadiusSquared} from '../js/unit-size.mjs';
+import {mashaArtCommand} from '../js/forge-art-policy.mjs';
 import path from 'node:path';
 import http from 'node:http';
 import os from 'node:os';
@@ -240,6 +241,12 @@ try{
  for(const hero of ids){
   const a=await evaluate('('+capture.toString()+')('+JSON.stringify(hero)+')');
   if(!a?.model?.parts?.length||!a.ranks?.[3]?.death)throw Error('Incomplete export '+hero);
+  if(hero==='masha')for(const rank of [1,2,3]){
+    for(const track of [...Object.values(a.ranks[rank]),...Object.values(a.impactArt[rank])]){
+      track.art=track.art.map(frame=>frame.filter(mashaArtCommand));
+      if(track.art.some(frame=>frame.some(o=>!mashaArtCommand(o))))throw Error('Masha perimeter leaked '+rank);
+    }
+  }
   const old=a.meta;const fxCoverage=Object.fromEntries(Object.entries(a.ranks).map(([rank,tracks])=>[rank,Object.fromEntries(Object.entries(tracks).map(([clip,t])=>[clip,{frames:t.n,nonEmpty:(t.art||[]).filter(f=>f.length>0).length,commands:(t.art||[]).reduce((n,f)=>n+f.length,0)}]))]));
   if(hero==='masha'||hero==='kotsky')for(const rank of [1,2,3]){const tracks=a.ranks[rank];for(const [clip,track] of Object.entries(tracks)){if(track.art.some(frame=>frame.some(o=>o[0]===2||o[0]===9)))throw Error('Decorative ring leaked '+hero+' '+rank+' '+clip);}if(hero==='masha'){const track=tracks.attack0,names=a.model.joints.map(j=>j.n),span=names.length*24,offset=names.indexOf('Pie')*24+20,bytes=Buffer.from(track.frames,'base64');if(offset<20||bytes.readInt16LE(offset)>-512||!Array.from({length:track.n},(_,i)=>bytes.readInt16LE(i*span+offset)).some(v=>v>0))throw Error('Masha held pie visibility not exported '+rank);if(!a.impactArt[rank].cast.art.some(frame=>frame.some(o=>o[0]===0)))throw Error('Missing Masha explosion bloom '+rank);}else if(!tracks.attack3?.art.some(frame=>frame.length))throw Error('Missing fourth Kotsky attack '+rank);}
   if(hero==='mavka')for(const rank of [1,2,3]){const art=a.ranks[rank].cast.art;let found=false;for(const frame of art){const rings=frame.filter(o=>o[0]===2);if(rings.length>1||rings.some(o=>o.at(-1)!=='target'||Math.abs(o[6][0])>.01||Math.abs(o[6][2]-2.2)>.15))throw Error('Mavka heal ring must belong to one target');if(rings.length)found=true;}if(!found)throw Error('Missing Mavka heal ring '+rank);}
