@@ -52,9 +52,10 @@ function make(w,h){
    if(x==0&&y==0)continue;
    vec2 uv=clamp(vUv+vec2(float(x),float(y))*stepPx,vec2(0.),vec2(1.));
    vec3 other=texture2D(unitMask,uv).rgb;
+   if(!hasId(other)||visibleCenter&&sameId(center,other))continue;
    float z=distanceAt(texture2D(unitDepth,uv).r);
    float otherSurface=distanceAt(texture2D(mainDepth,uv).r);
-   if(hasId(other)&&z<=otherSurface+.045&&z<=surface+.045&&(!visibleCenter||(!sameId(center,other)&&z<maskCenter+.015)))edge=1.;
+   if(z<=otherSurface+.045&&z<=surface+.045&&(!visibleCenter||z<maskCenter+.015))edge=1.;
   }}
   if(artEnabled>.5&&!visibleCenter){vec4 ground=texture2D(artGround,vUv);base.rgb=mix(base.rgb,ground.rgb,ground.a);}
   base.rgb=mix(base.rgb,vec3(.018,.014,.023),edge*.88);

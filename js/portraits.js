@@ -2,6 +2,7 @@
 // No preview units enter the match, the battlefield scene, or the shared pool.
 import * as THREE from 'three';
 import {createUnit,destroyMesh} from './heroes.js';
+import {state} from './state.js';
 let renderer,stage,camera,disabled=false,cursor=0,elapsed=0;
 const cache=new Map(),W=208,H=176;
 function boot(){
@@ -17,11 +18,11 @@ function acquire(key,star){
  const entry={u,center,radius,last:0};cache.set(id,entry);return entry;
 }
 export function tickPortraits(dt){
- elapsed+=dt;if(elapsed<.16)return;const step=elapsed;elapsed=0;
+ elapsed+=dt;if(elapsed<(state.phase==='battle'?.5:.16))return;const step=elapsed;elapsed=0;
  const nodes=[...document.querySelectorAll('canvas[data-hero]')].filter(c=>c.getClientRects().length&&c.closest('#shopwrap')?.getAttribute('aria-hidden')!=='true');
  if(!nodes.length)return;
  if(!boot()){for(const c of nodes){c.hidden=true;c.parentElement.classList.add('portrait-unavailable');}return;}
- const waiting=nodes.filter(c=>!c.parentElement.classList.contains('portrait-ready'));const c=waiting[0]||nodes[cursor++%nodes.length];try{const e=acquire(c.dataset.hero,+c.dataset.star||1),u=e.u;
+ const waiting=nodes.filter(c=>!c.parentElement.classList.contains('portrait-ready'));if(state.phase==='battle'&&!waiting.length)return;const c=waiting[0]||nodes[cursor++%nodes.length];try{const e=acquire(c.dataset.hero,+c.dataset.star||1),u=e.u;
  // Idle animation only: previews cannot attack, cast, or celebrate a match result.
  if(u.forge)u.forge.update(Math.min(.35,step*nodes.length));u.mesh.rotation.y=.23;
  stage.add(u.mesh);camera.position.copy(e.center).add(new THREE.Vector3(2.4,1.35,4.0).normalize().multiplyScalar(e.radius*2.35));camera.lookAt(e.center);renderer.render(stage,camera);stage.remove(u.mesh);

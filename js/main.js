@@ -15,12 +15,13 @@ import {tickPortraits} from './portraits.js';
 import {renderOutlined} from './unit-outline.js';
 
 const clock=new THREE.Clock();
-let idolT=2,ffAcc=0,lastSec=-1,perfT=0,perfFrames=0,quality=Math.min(devicePixelRatio||1,1.35),fps=60,physics=0;
-const metrics={fps:60,drawCalls:0,pixelRatio:quality};
+const maxQuality=Math.min(devicePixelRatio||1,1.35);let idolT=2,ffAcc=0,lastSec=-1,perfT=0,perfFrames=0,quality=maxQuality,fps=60,physics=0,goodWindows=0,perfCost={simulation:0,animation:0,render:0};
+const metrics={fps:60,drawCalls:0,pixelRatio:quality,frameMs:0,simulationMs:0,animationMs:0,renderSubmitMs:0};
 function frame(){
   requestAnimationFrame(frame);
   const raw=clock.getDelta(),dt=Math.min(raw,.1),t=clock.elapsedTime;
-  perfT+=raw;perfFrames++;if(perfT>=2){fps=perfFrames/perfT;metrics.fps=Math.round(fps);metrics.drawCalls=renderer.info.render.calls;let next=quality;if(fps<42)next=Math.max(.65,quality-.15);else if(fps>57)next=Math.min(1.35,devicePixelRatio||1,quality+.05);if(next!==quality){quality=next;renderer.setPixelRatio(quality);metrics.pixelRatio=quality;}perfT=0;perfFrames=0;}
+  perfT+=raw;perfFrames++;if(perfT>=2){fps=perfFrames/perfT;metrics.fps=Math.round(fps);metrics.frameMs=1000/fps;metrics.drawCalls=renderer.info.render.calls;metrics.simulationMs=perfCost.simulation/perfFrames;metrics.animationMs=perfCost.animation/perfFrames;metrics.renderSubmitMs=perfCost.render/perfFrames;let next=quality;if(fps<47){goodWindows=0;next=Math.max(.65,quality-.10);}else if(fps>=58){if(++goodWindows>=3){next=Math.min(maxQuality,quality+.05);goodWindows=0;}}else goodWindows=0;if(Math.abs(next-quality)>.001){quality=next;renderer.setPixelRatio(quality);metrics.pixelRatio=quality;}perfT=0;perfFrames=0;perfCost.simulation=perfCost.animation=perfCost.render=0;}
+  const simStart=performance.now();
   runTimers(dt);if(state.phase==='battle'){physics+=dt;while(physics>=1/30&&state.phase==='battle'){battleStep(1/30);physics-=1/30;}}else physics=0;
   if(state.phase==='prep'){
     state.prepT-=dt;
@@ -28,6 +29,7 @@ function frame(){
   }
   const sec=state.phase==='prep'?Math.max(0,Math.ceil(state.prepT)):-1;
   if(sec!==lastSec){lastSec=sec;updateRoundChip();}
+  perfCost.simulation+=performance.now()-simStart;const animStart=performance.now();
   updateProjs(dt);animUnits(dt,t);updateFx(dt,t);updateParticles(dt);
   for(const e of emit){e.acc+=dt*e.rate;while(e.acc>=1){e.acc-=1;e.f(e);}}
   ffAcc+=dt*(state.night?14:1.2);while(ffAcc>=1){ffAcc-=1;P(rnd(-14,14),rnd(3.5,6),rnd(-14,14),rnd(-.4,.4),rnd(-.2,.3),rnd(-.4,.4),rnd(3,5),.07,'#e8ff7a',0);}
@@ -37,7 +39,7 @@ function frame(){
   water.position.y=2.55+Math.sin(t*1.2)*.03;
   updateTween(dt);
   shakeOff(camera);controls.update();shakeOn(dt,camera);
-  renderOutlined(renderer,scene,camera);tickPortraits(dt);if(window.__ac)window.__ac.frames++;
+  perfCost.animation+=performance.now()-animStart;const renderStart=performance.now();renderOutlined(renderer,scene,camera);tickPortraits(dt);perfCost.render+=performance.now()-renderStart;if(window.__ac)window.__ac.frames++;
 }
 {const p=viewPose(false);camera.position.copy(p.p);controls.target.copy(p.t);}
 onResize();renderer.render(scene,camera);newGame();
