@@ -46,7 +46,7 @@ export function paintTiles(){
     m.material.emissive.setHex(e);}
 }
 export function roundText(){
-  const base=`РАУНД ${state.round} · ${state.phase==='prep'?'Підготовка':state.phase==='battle'?'Бій':state.phase==='over'?'Фінал':'Підсумок'}`;
+  const base=`РАУНД ${state.round} · ${state.phase==='loading'?'Завантаження анімацій':state.phase==='prep'?'Підготовка':state.phase==='battle'?'Бій':state.phase==='over'?'Фінал':'Підсумок'}`;
   if(state.phase!=='prep')return base;
   const s=Math.max(0,Math.ceil(state.prepT));
   return `${base} · 0:${s<10?'0'+s:s}`;

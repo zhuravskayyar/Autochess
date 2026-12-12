@@ -39,6 +39,17 @@
 </div></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="js/main.js"></script>
+<div id="bootStatus" style="position:fixed;inset:0;display:grid;place-items:center;z-index:9999;background:#17242d;color:#eef3ec;font:16px system-ui;text-align:center;padding:24px"><div><strong style="font-size:28px;letter-spacing:4px">CHEES</strong><p id="bootText">Завантаження гри…</p><button id="bootRetry" hidden style="padding:10px 20px">Повторити</button></div></div>
+<script>
+(()=>{const panel=document.getElementById('bootStatus'),label=document.getElementById('bootText'),retry=document.getElementById('bootRetry');
+ window.__cheesBoot=message=>{if(message===null){panel.style.display='none';return;}label.textContent=message;};
+ window.__cheesFail=error=>{console.error('CHEES startup/runtime:',error);panel.style.display='grid';label.textContent='Помилка запуску: '+(error?.message||String(error));retry.hidden=false;};
+ retry.onclick=()=>{const u=new URL(location.href);u.searchParams.set('reload',Date.now());location.replace(u);};
+ addEventListener('error',e=>{if(e.error||e.message)window.__cheesFail(e.error||e.message);});
+ addEventListener('unhandledrejection',e=>window.__cheesFail(e.reason));
+ const timer=setTimeout(()=>{if(!window.__ac?.ready){label.textContent='Завантаження триває довше, ніж очікувалося. Можна повторити.';retry.hidden=false;}},25000);
+ import('./js/main.js').then(()=>clearTimeout(timer)).catch(e=>{clearTimeout(timer);window.__cheesFail(e);});
+})();
+</script>
 </body>
 </html>

@@ -1,4 +1,5 @@
-import {match,human,settle,damage} from './match.js';
+import {match,human,settle,damage,botBoard} from './match.js';
+import {prefetchMotion} from './forge-baked.js';
 import {isMelee,inRange,approach,faceToward,move,separate,landing,surfaceDistance,chooseTarget,freeAt,radius} from './collision.js';
 import * as THREE from 'three';
 import {CLSCOL,TYPES,modsFrom,stats,synCalc} from './data.js';
@@ -330,8 +331,11 @@ CAST.greywolf=u=>{
 };
 export const CASTNAME=k=>TYPES[k].ab;
 
-export function startBattle(){
+export async function startBattle(){
   if(state.phase!=='prep')return;
+  const required=[...new Set([...state.units.filter(u=>u.slot.kind==='board'),...(match.opponent?botBoard(match.opponent):[])].map(u=>u.key))].map(k=>assets[k]).filter(a=>a?.live&&!a.motion);
+  if(required.length){state.phase='loading';setShop(false);refreshAll();toast('Завантаження бойових анімацій…');const ok=await Promise.all(required.map(a=>prefetchMotion(a,true)));if(state.phase!=='loading')return;if(ok.some(v=>!v)){state.phase='prep';state.prepT=30;setShop(true);refreshAll();toast('Не вдалося завантажити анімації. Натисни «Готовий» ще раз.');return;}state.phase='prep';}
+
   // Порожнє поле більше не блокує раунд: бій іде, гравець його програє — як у референсі.
   setShop(false);state.selected=null;state.inspect=null;spawnEnemies();state.phase='battle';battleT=0;state.zones=[];human().interest=Math.min(3,Math.floor(state.gold/10));
   const mine=state.units.filter(u=>u.slot.kind==='board');

@@ -69,6 +69,20 @@ jobs:
           cp -R css js assets _site/
           touch _site/.nojekyll
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > _site/release.json
+      - name: Bundle Three.js locally (no runtime CDN dependency)
+        if: steps.sync.outputs.publish == 'true'
+        run: |
+          npm install --prefix /tmp/chees-qa --no-audit --no-fund three@0.160.0 playwright-core@1.58.2
+          mkdir -p _site/vendor/three
+          cp -R /tmp/chees-qa/node_modules/three/build _site/vendor/three/
+          mkdir -p _site/vendor/three/examples/jsm
+          cp /tmp/chees-qa/node_modules/three/examples/jsm/controls/OrbitControls.js _site/vendor/three/examples/jsm/OrbitControls.js
+          mkdir -p _site/vendor/three/examples/jsm/controls
+          cp _site/vendor/three/examples/jsm/OrbitControls.js _site/vendor/three/examples/jsm/controls/
+          sed -i 's|https://cdn.jsdelivr.net/npm/three@0.160.0/|./vendor/three/|g' _site/index.html
+      - name: Browser startup smoke test
+        if: steps.sync.outputs.publish == 'true'
+        run: node tools/smoke-browser.mjs _site /tmp/chees-qa/node_modules/playwright-core/index.mjs
       - uses: actions/upload-pages-artifact@v3
         if: steps.sync.outputs.publish == 'true'
         with:

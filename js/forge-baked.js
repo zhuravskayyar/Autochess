@@ -1,9 +1,21 @@
 // Decode each hero's compact motion only on demand; instances share read-only animation buffers.
 const clips=['idle','walk','attack','cast','hit','stun','knock','jump','victory','death'];
 const decode=x=>{if(!x._buffer){const s=atob(x.frames),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);x._buffer=new Int16Array(b.buffer);delete x.frames;}return x._buffer;};
-export function prefetchMotion(asset){
- if(!asset?.live)return;
- if(!asset.loading){asset.loading=fetch(asset.motionUrl).then(r=>{if(!r.ok)throw Error(r.status);return r.json();}).then(a=>{asset.motion=a;}).catch(e=>{asset.loading=null;console.error('Forge motion unavailable',asset.motionUrl,e);});}return asset.loading;
+export async function fetchJSON(url,options={}){
+ let last;for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{const response=await fetch(url,{...options,signal:controller.signal,cache:attempt?'reload':options.cache||'default'});if(!response.ok)throw Error(response.status+' '+url);return await response.json();}
+  catch(e){last=e;}finally{clearTimeout(timer);}
+ }throw last;
+}
+const queue=[];let active=0;
+function pump(){while(active<2&&queue.length){const job=queue.shift(),asset=job.asset;active++;
+ fetchJSON(asset.motionUrl).then(m=>{if(!m?.[1]?.attack0||!m?.[3]?.cast)throw Error('Incomplete Forge motion '+asset.motionUrl);asset.motion=m;job.resolve(true);}).catch(e=>{asset.loading=null;console.error('Forge motion unavailable',asset.motionUrl,e);job.resolve(false);}).finally(()=>{active--;pump();});
+}}
+export function prefetchMotion(asset,priority=false){
+ if(!asset?.live||asset.motion)return Promise.resolve(true);
+ if(asset.loading){if(priority){const i=queue.findIndex(j=>j.asset===asset);if(i>0)queue.unshift(queue.splice(i,1)[0]);}return asset.loading;}
+ asset.loading=new Promise(resolve=>{const job={asset,resolve};if(priority)queue.unshift(job);else queue.push(job);});pump();return asset.loading;
 }
 export function bakedCharacter(asset){
  prefetchMotion(asset);

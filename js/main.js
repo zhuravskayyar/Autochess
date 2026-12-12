@@ -37,8 +37,8 @@ function frame(){
   water.position.y=2.55+Math.sin(t*1.2)*.03;
   updateTween(dt);
   shakeOff(camera);controls.update();shakeOn(dt,camera);
-  renderOutlined(renderer,scene,camera);tickPortraits(dt);
+  renderOutlined(renderer,scene,camera);tickPortraits(dt);if(window.__ac)window.__ac.frames++;
 }
 {const p=viewPose(false);camera.position.copy(p.p);controls.target.copy(p.t);}
-onResize();newGame();frame();
-window.__ac={state,camera,controls,metrics};
+onResize();renderer.render(scene,camera);newGame();
+window.__ac={state,camera,controls,metrics,ready:false,frames:0};frame();window.__ac.ready=true;globalThis.__cheesBoot?.(null);
