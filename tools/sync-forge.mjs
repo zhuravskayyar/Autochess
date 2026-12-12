@@ -60,7 +60,7 @@ try{
    const model=JSON.parse(JSON.stringify(MODELS[hero]));const meta={};for(const k of ['name','no','price','role','class','origin','hp','atk','range','as','move','mana','colors','q','qt','p','pt','e2','e3','notes'])meta[k]=info[hero][k];
    if(!Array.isArray(meta.hp)||!Array.isArray(meta.atk)||!Number.isFinite(meta.price)||!Number.isFinite(meta.range)||!Number.isFinite(meta.as)||!Number.isFinite(meta.move)||!Number.isFinite(meta.mana)||!Array.isArray(meta.colors)||typeof meta.class!=='string')throw Error('Bad stats '+hero);
    const names=model.joints.map(j=>j.n),slots=[0,1,2,4,5,6,8,9,10,12,13,14],ranks={},idle={};
-   const clips=['idle','walk','attack','cast','hit','stun','knock','jump','victory','death'];const fxErrors=[];
+   const clips=['idle','walk','attack','cast','hit','stun','knock','jump','victory','death'];const fxErrors=[],impactArt={};
    const quant=(x,i)=>Math.round(Math.max(-32767,Math.min(32767,x*(i<9?8192:512))));
    function pack(values){const bytes=new Uint8Array(new Int16Array(values).buffer);let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
    for(let rank=1;rank<=3;rank++){
@@ -155,7 +155,23 @@ try{
        if(c==='idle')idle[rank]={duration,n:1,frames:pack(values.slice(0,names.length*12))};
      }
    }
-   return {model,meta,idle,ranks,fxErrors};
+   if(hero==='masha'){
+     for(let rank=1;rank<=3;rank++){star=rank;viewer.star=rank;impactArt[rank]={};
+       for(const spell of [false,true]){const duration=spell?1.38:.32,n=Math.ceil(duration*30)+1,art=[];
+         for(let i=0;i<n;i++){particles=[];mashaExplosionV6([0,1.28,0],duration*i/(n-1),spell,0);
+           const commands=[];for(const p of particles){if(!p.forgeSolid&&Array.isArray(p.p)&&p.p.every(Number.isFinite))window.forgeSmoothQA.convert(p,commands);}
+           const frame=[];for(const o of commands){const a=Math.max(0,Math.min(1,o.a??.6)),s=o.smoke?1:0,c=o.col||'#fff';if(a<.015)continue;
+             if(o.kind==='glow')frame.push([0,c,a,s,o.r,o.p]);
+             else if(o.kind==='ground')frame.push([3,c,a,s,o.rx,o.rz,o.p]);
+             else if(o.kind==='ring')frame.push([2,c,a,s,o.r,o.w||.025,o.p,o.n||64]);
+             else if(o.kind==='ribbon'&&o.pts?.length>1)frame.push([1,c,a,s,o.w||.04,o.pts]);
+           }art.push(frame);
+         }if(!art.some(frame=>frame.length))throw Error('Missing Masha impact art '+rank+' '+spell);
+         impactArt[rank][spell?'cast':'attack']={duration,n,art};
+       }
+     }
+   }
+   return {model,meta,idle,ranks,fxErrors,impactArt};
  };
 
  // Compute size envelopes and contact frames offline, before gameplay ever constructs a rig.
@@ -202,10 +218,10 @@ try{
   if(hero==='ivasyk')for(const rank of [1,2,3])for(const clip of ['idle','walk','attack0','attack1','attack2','cast'])if(!a.ranks[rank][clip].art.some(frame=>frame.some(c=>c[0]===4)))throw Error('Native water missing '+rank+' '+clip);
   catalog.push({id:hero,meta:old,modelVersion:a.model.meta?.version||null,fxCoverage,fxErrors:a.fxErrors.length});
   const metrics=Object.fromEntries([1,2,3].map(rank=>[rank,measure(a,rank,hero)]));
-  await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics}));
+  await fs.writeFile(path.join(out,hero+'.json'),JSON.stringify({model:a.model,idle:a.idle,metrics,impactArt:a.impactArt}));
   await fs.writeFile(path.join(out,hero+'.motion.json'),JSON.stringify(a.ranks));
   const artCount=Object.values(a.ranks).flatMap(r=>Object.values(r)).reduce((n,t)=>n+(t.art||[]).reduce((s,x)=>s+x.length,0),0);console.log('Exported',hero,a.model.parts.length,'parts',a.model.joints.length,'joints',artCount,'VFX commands');
  }
- await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:5,heroes:catalog}));
+ await fs.writeFile(path.join(out,'catalog.json'),JSON.stringify({source:revision,fxSchema:6,heroes:catalog}));
  console.log('Synchronized',catalog.length,'heroes from',revision,'; cell-fit passed for',catalog.length*3,'rank models across idle and walk samples');
 }finally{ws?.close();chrome.kill();server.close();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,1500);}});await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}

@@ -11,6 +11,8 @@ import {refreshAll,refreshHUD,setShop} from './ui.js';
 import {$,GY,clamp,pick,rnd,toast} from './util.js';
 import {flameCols} from './world.js';
 import {chooseMavkaHealTarget,MAVKA_HEAL_ARRIVAL} from './mavka-heal.mjs';
+import {assets} from './forge-assets.js';
+import {smoothFX} from './smooth-fx.js';
 
 let battleT=0;
 let endTimer=null;
@@ -20,7 +22,7 @@ export const CAST={};
 export const projs=[];
 const PROJ_GEOM=new THREE.SphereGeometry(1,8,6);
 function applyPoison(src,t){if(!t.alive||t.banish)return;t.poison??=[];if(t.poison.length>=5)t.poison.shift();t.poison.push({src,left:src.key==='masha'?4:3.5,tick:0});t.statusVisual='poison';}
-export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;}
+export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;clearPieImpacts();}
 export const foes=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team!==u.team);
 export const friends=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team===u.team);
 export const dist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
@@ -52,7 +54,12 @@ export function die(u,noCaustic=false){
   if(u.rig)MV.play(u,'hit',1.3);
   shake(.08);
 }
-const PIE_GEOM=new THREE.CylinderGeometry(1,1,1,20);
+const PIE_GEOM=new THREE.CylinderGeometry(1,1,1,20),pieImpacts=[];
+function originalPieImpact(p,pos){const track=assets.masha?.impactArt?.[p.src.star]?.[p.spell?'cast':'attack'];if(!track?.art?.length)return false;
+ const root=new THREE.Group();root.position.set(pos.x,GY,pos.z);root.scale.set(.88,Math.max(.25,(pos.y-GY)/1.28),.88);scene.add(root);
+ const layer=smoothFX(root,p.src);pieImpacts.push({root,layer,track,age:0});layer.update(track.art[0],0,'impact');return true;
+}
+function clearPieImpacts(){for(const x of pieImpacts){x.layer.dispose();scene.remove(x.root);}pieImpacts.length=0;}
 function firePie(src,t,dmg,spell,release){
  if(!t?.alive||t.banish||state.phase!=='battle')return;
  const m=new THREE.Group(),size=spell?.19:.125;
@@ -63,10 +70,10 @@ function firePie(src,t,dmg,spell,release){
 }
 function impactPie(p){
  const pos={x:p.end.x,y:p.end.y,z:p.end.z},ground={x:pos.x,y:GY+.035,z:pos.z};
- const cols=['#fff5cf','#ffd98c','#ffad43','#e46c29'];
- burst(pos,cols,p.spell?36:14,p.spell?3:1.55,p.spell?.12:.065,p.spell?.75:.34,p.spell?2.5:1.1,-5);
+ const native=originalPieImpact(p,pos),cols=['#fff5cf','#ffd98c','#ffad43','#e46c29'];
+ if(!native){burst(pos,cols,p.spell?36:14,p.spell?3:1.55,p.spell?.12:.065,p.spell?.75:.34,p.spell?2.5:1.1,-5);
  ring(ground,cols,p.spell?1.15:.36,64,p.spell?.55:.25,.07);
- if(p.spell){ring(ground,['#ad6bd2','#f8cb7d'],.8,64,.85,.05);rise(ground,['#a975b3','#e5b27a'],16,.40,1.05,.75,.11);flashLight(pos.x,pos.z,'#ffb56a',75);}
+ if(p.spell){ring(ground,['#ad6bd2','#f8cb7d'],.8,64,.85,.05);rise(ground,['#a975b3','#e5b27a'],16,.40,1.05,.75,.11);flashLight(pos.x,pos.z,'#ffb56a',75);}}
  const victims=p.spell?foes(p.src).filter(v=>Math.hypot(v.px-pos.x,v.pz-pos.z)<=1.15):[p.t].filter(v=>v.alive&&!v.banish);
  for(const v of victims){hit(p.src,v,p.dmg,{spell:p.spell});if(v.alive&&!p.src.summoned)applyPoison(p.src,v);if(p.spell&&p.src.star>=2)v.slowT=1.5;}
 }
@@ -88,6 +95,7 @@ export function fireMavkaBolt(src,t){
 }
 function dropProj(m){scene.remove(m);m.traverse(o=>{if(o.material)o.material.dispose();});}
 export function updateProjs(dt){
+  for(let i=pieImpacts.length-1;i>=0;i--){const x=pieImpacts[i];x.age+=dt;if(x.age>=x.track.duration||state.phase==='prep'){x.layer.dispose();scene.remove(x.root);pieImpacts.splice(i,1);}else x.layer.update(x.track.art[Math.min(x.track.n-1,Math.floor(x.age/x.track.duration*(x.track.n-1)))],0,'impact');}
   for(let i=projs.length-1;i>=0;i--){
     const p=projs[i];
     if(p.kind==='pie'&&p.flight){if(state.phase!=='battle'){dropProj(p.m);projs.splice(i,1);continue;}p.age+=dt;const k=Math.min(1,p.age/p.flight);if(p.t.alive&&!p.t.banish)p.end.set(p.t.px,GY+p.t.hgt*.58,p.t.pz);p.m.position.lerpVectors(p.start,p.end,k);p.m.position.y+=Math.sin(Math.PI*k)*(p.spell?.55:.29);p.m.rotation.set(k*7,k*4,Math.sin(k*6)*.24);if(k>=1){impactPie(p);dropProj(p.m);projs.splice(i,1);}else P(p.m.position.x,p.m.position.y,p.m.position.z,0,-.12,0,.2,.04,p.color,0);continue;}
