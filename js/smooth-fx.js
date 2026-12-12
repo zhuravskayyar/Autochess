@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {camera} from './scene.js';
 import {GY} from './util.js';
+import {mashaArtCommand} from './forge-art-policy.mjs';
 import {waterFX} from './water-fx.js';
 import {nativeArtLayer} from './native-art-layer.js';
 const CAP=72000;
@@ -12,17 +13,7 @@ const make=smoke=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,de
 const mats=[make(false),make(true)];
 // Masha has no decorative perimeter VFX. Guard every playback path, including
 // separately spawned pie impacts and older exported ribbon/ground commands.
-export function mashaArtCommand(o){
- if([2,3,9].includes(o[0]))return false;
- if(o[0]===0&&o[5]?.[1]<.14&&!o[3])return false;
- if(o[0]===1&&o[5]?.length>1){
-  const ys=o[5].map(p=>p[1]),lo=Math.min(...ys),hi=Math.max(...ys);
-  if(hi<.25&&hi-lo<.035)return false;
-  const a=o[5][0],b=o[5].at(-1);
-  if(o[5].length>5&&hi-lo<.035&&Math.hypot(a[0]-b[0],a[2]-b[2])<.045)return false;
- }
- return true;
-}
+
 function batch(smoke){
  const capacity=768,pos=new Float32Array(capacity*3),rgba=new Float32Array(capacity*4),uv=new Float32Array(capacity*3),g=new THREE.BufferGeometry();
  for(const [name,data,size] of [['position',pos,3],['rgba',rgba,4],['shape',uv,3]])g.setAttribute(name,new THREE.BufferAttribute(data,size).setUsage(THREE.DynamicDrawUsage));
