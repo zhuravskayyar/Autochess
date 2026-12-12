@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {prepareNativeArt} from './native-art-layer.js';
+import {prepareNativeArt,syncNativeWorldArt} from './native-art-layer.js';
 // Screen-space silhouette from actual unit geometry. No per-voxel edges or cloned rigs.
 // Units share a mask draw pass; VFX, health bars, terrain and shadows remain in the main pass.
 const LAYER=7, size=new THREE.Vector2(), clear=new THREE.Color();
@@ -68,6 +68,7 @@ function make(w,h){
  return {color,mask,uniforms,stage,camera,material,w,h};
 }
 export function renderOutlined(renderer,scene,camera){
+ syncNativeWorldArt();
  if(disabled||(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('WEBGL_depth_texture'))){renderer.render(scene,camera);return;}
  renderer.getDrawingBufferSize(size);const w=Math.max(1,size.x),h=Math.max(1,size.y);
  const marked=[],ids=new Map();
