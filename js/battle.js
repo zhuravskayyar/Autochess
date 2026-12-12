@@ -308,7 +308,7 @@ CAST.ramrider=u=>{
  castLater(u,1.26,()=>{if(t.alive){spellHit(u,t,1);if(u.star>=2)t.stun=Math.max(t.stun||0,u.star===3?1.5:1);}});
 };
 CAST.sirko=u=>{
- const t=friends(u).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];if(!t||t.hp>=t.maxhp)return false;faceTarget(u,t);u.lock=1.4;
+ const t=friends(u).sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp)[0];if(!t||t.hp>=t.maxhp)return false;u.fxTarget=t;faceTarget(u,t);u.lock=1.4;
  castLater(u,1.30,()=>{healAlly(t,healAmount(u));if(u.star>=2)for(const v of friends(u))if(v!==t&&dist(t,v)<=1.25)healAlly(v,healAmount(u));if(u.star===3){t.shield=Math.max(t.shield||0,Math.round(u.atk*2));t.shieldT=3;}});
 };
 CAST.duckhealer=u=>{
