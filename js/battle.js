@@ -13,6 +13,7 @@ import {flameCols} from './world.js';
 import {chooseMavkaHealTarget,MAVKA_HEAL_ARRIVAL} from './mavka-heal.mjs';
 import {assets} from './forge-assets.js';
 import {smoothFX} from './smooth-fx.js';
+import {WORLD_CASTS,castAnchor,startWorldCast,groundZone,updateWorldCastFX,clearWorldCastFX} from './world-cast-fx.js';
 
 let battleT=0;
 let endTimer=null;
@@ -22,7 +23,7 @@ export const CAST={};
 export const projs=[];
 const PROJ_GEOM=new THREE.SphereGeometry(1,8,6);
 function applyPoison(src,t){if(!t.alive||t.banish)return;t.poison??=[];if(t.poison.length>=5)t.poison.shift();t.poison.push({src,left:src.key==='masha'?4:3.5,tick:0});t.statusVisual='poison';}
-export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;clearPieImpacts();}
+export function clearProjs(){for(const p of projs)dropProj(p.m);projs.length=0;clearPieImpacts();clearWorldCastFX();}
 export const foes=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team!==u.team);
 export const friends=u=>state.battleUnits.filter(o=>o.alive&&!o.banish&&o.team===u.team);
 export const dist=(a,b)=>Math.hypot(a.px-b.px,a.pz-b.pz);
@@ -137,6 +138,7 @@ CAST.mavka=u=>{
  });
 };
 export function updateFx(dt,t){
+  updateWorldCastFX(dt,state.phase==='battle');
   for(let i=bflies.length-1;i>=0;i--){
     const b=bflies[i],o=b.to,g=b.g;b.t+=dt/b.dur;
     const k=Math.min(1,b.t),e=k*k*(3-2*k);
@@ -198,10 +200,14 @@ CAST.zmey=u=>{
 };
 // Exact mechanics available in the versioned export metadata. Others remain pending.
 CAST.bull=u=>{
- const t=u.target;if(!t||!t.alive)return;const i=u.star-1;
- t.stun=Math.max(t.stun||0,[.8,1,1.2][i]);
- const zone={x:t.px,z:t.pz,r:[1,1.25,1.5][i],t:[2.6,2.9,3.2][i],team:u.team};
- state.zones.push(zone);if(!u.forge?.native)ring({x:zone.x,z:zone.z},['#b97b37','#634021'],zone.r,20,.6,.1);
+ const t=u.target;if(!t?.alive||t.banish)return false;const i=u.star-1,a=u.castAnchor||castAnchor(u,t);
+ const impact=.85+.34+.47*Math.min(5.8,Math.hypot(a.tx-a.x,a.tz-a.z))/5.8;u.face=a.face;u.lock=impact;
+ later(impact,()=>{if(state.phase!=='battle'||!u.alive||u.banish)return;
+ const zone={x:a.tx,z:a.tz,r:[1,1.25,1.5][i],t:[2.6,2.9,3.2][i],team:u.team};state.zones.push(zone);
+ groundZone('resin',zone.x,zone.z,zone.r,zone.t);
+ if(t.alive&&!t.banish&&Math.hypot(t.px-zone.x,t.pz-zone.z)<=zone.r)t.stun=Math.max(t.stun||0,[.8,1,1.2][i]);
+ });
+ return true;
 };
 // Summons are real combat actors, not geometry attached to the caster.
 function spawnCombat(owner,source,type,hp,atk){
@@ -217,13 +223,18 @@ function spawnCombat(owner,source,type,hp,atk){
  return unit;
 }
 CAST.fox=u=>{
- const t=u.target;if(!t||!t.alive||t.banish||t.summoned)return false;
- t.banish=2.5;t.astralFX=0;t.mesh.visible=false;t.bar.group.visible=false;t.wind=null;t.target=null;t.route=null;t.moving=0;
+ const t=u.target;if(!t?.alive||t.banish||t.summoned)return false;
+ const a=u.castAnchor||castAnchor(u,t);u.face=a.face;u.lock=.72;t.lock=Math.max(t.lock||0,.72);
+ later(.72,()=>{if(state.phase!=='battle'||!u.alive||u.banish||!t.alive||t.banish)return;
+ // Banish at the actual target position on application; this position never follows another unit.
+ const x=a.tx,z=a.tz;if(Math.hypot(t.px-x,t.pz-z)>.65)return;t.px=x;t.pz=z;t.astralAnchor={x,z};t.banish=2.5;t.mesh.visible=false;t.bar.group.visible=false;t.wind=null;t.target=null;t.route=null;t.moving=0;
+ groundZone('astral',x,z,.56,2.5);
  for(const v of state.battleUnits)if(v.target===t){v.target=null;v.route=null;v.replan=0;if(v.wind?.t2===t)v.wind=null;}
- ring(here(t),['#8b5cf6','#e9d5ff'],.85,24,.75,.085);rise(here(t),['#7c3aed','#c084fc'],18,.35,1.6,1.1,.07);
- later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;t.replan=0;t.cd=Math.max(0,t.cd||0);
+ rise({x,y:GY+.05,z},['#7c3aed','#c084fc'],18,.35,1.6,1.1,.07);
+ later(2.5,()=>{if(state.phase!=='battle'||!t.alive)return;t.px=x;t.pz=z;t.astralAnchor=null;t.banish=0;t.mesh.visible=true;t.bar.group.visible=true;t.replan=0;t.cd=Math.max(0,t.cd||0);
  const copy=spawnCombat(u,t,'illusion',t.maxhp*.5,t.atk*.5);if(copy){copy.target=t;copy.preferredTarget=t;copy.forceTargetT=1.1;ftext({x:copy.px,y:GY+copy.hgt+.4,z:copy.pz},'ІЛЮЗІЯ','#d8b4fe');}
- ring(here(t),['#a78bfa','#e9d5ff'],.75,22,.55,.07);});
+ ring({x,y:GY+.05,z},['#a78bfa','#e9d5ff'],.75,22,.55,.07);});
+ });return true;
 };
 const livingKids=u=>state.summons.filter(v=>v.alive&&v.summonType==='goat'&&v.owner===u);
 function summonKids(u,count,revive=false){const i=u.star-1;let made=0;for(let k=0;k<count;k++){const kid=spawnCombat(u,u,'goat',u.maxhp*(revive?.3:.5),u.baseAtk*[.33,.36,.4][i]);if(kid)made++;else break;}return made;}
@@ -277,8 +288,8 @@ CAST.hare=u=>{
  if(u.star>=2)castLater(u,.78,()=>{u.hasteT=2;});
 };
 CAST.frog=u=>{
- const t=u.target;if(!t?.alive)return false;faceTarget(u,t);const sx=u.px,sz=u.pz;u.lock=1.40;
- castLater(u,1.34,()=>{const dx=t.px-sx,dz=t.pz-sz,l=Math.hypot(dx,dz)||1,ex=t.px+dx/l*.55,ez=t.pz+dz/l*.55,seen=new Set(lineVictims(u,sx,sz,ex,ez,.32));for(const v of foes(u))if(Math.hypot(v.px-ex,v.pz-ez)<=1.65)seen.add(v);for(const v of seen){spellHit(u,v);if(u.star===3)v.silenceT=Math.max(v.silenceT||0,1.5);}
+ const t=u.target;if(!t?.alive)return false;faceTarget(u,t);const sx=u.px,sz=u.pz,anchor=u.castAnchor||castAnchor(u,t);u.lock=1.40;
+ castLater(u,1.34,()=>{const tx=anchor.tx,tz=anchor.tz,dx=tx-sx,dz=tz-sz,l=Math.hypot(dx,dz)||1,ex=tx+dx/l*.55,ez=tz+dz/l*.55,seen=new Set(lineVictims(u,sx,sz,ex,ez,.32));for(const v of foes(u))if(Math.hypot(v.px-ex,v.pz-ez)<=1.65)seen.add(v);for(const v of seen){spellHit(u,v);if(u.star===3)v.silenceT=Math.max(v.silenceT||0,1.5);}
  if(u.star>=2&&t.alive){const spot=landing(u,t,state.battleUnits,Math.atan2(sx-t.px,sz-t.pz));if(spot){u.px=spot.x;u.pz=spot.z;u.face=spot.face;}}
  if(u.star===3&&!u.firstFrogCast){u.firstFrogCast=true;u.mana=Math.min(u.T.mana,u.mana+15);}});
 };
@@ -324,7 +335,7 @@ export function startBattle(){
   for(const u of state.battleUnits){
     u.mods=modsFrom(u.team==='p'?sp:se,u);
     const st=stats(u,u.team==='e'?state.enemyMult:1);
-    u.banish=0;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.poison=[];u.slowT=0;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.mavkaHeal=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
+    u.banish=0;u.astralAnchor=null;u.castAnchor=null;u.worldCast=false;u.rooted=0;u.lifeUsed=false;u.lifeUntil=0;u.caustic=null;u.poison=[];u.slowT=0;u.backDamage=0;u.quillStacks=new Map();u.fxTarget=null;u.mavkaHeal=null;u.blockedT=0;u.route=null;u.replan=0;u.maxhp=Math.round(st.hp*u.mods.hp);u.hp=u.maxhp;u.atk=st.atk*u.mods.atk;
     u.baseAtk=u.atk;u.attackSeq=0;u.attackCycle=0;u.routeFailures=0;u.silenceT=0;u.disarmT=0;u.fearT=0;u.hasteT=0;u.fearCast=false;u.firstFrogCast=false;u.nextEgg=0;u.nextPact=7;u.wolfStacks=0;u.goatSaved=false;u.goatRevived=false;u.mana=15;u.cd=rnd(0,.5);u.alive=true;u.stun=0;u.lock=0;u.wind=null;u.shield=0;u.target=null;u.retarget=0;u.jump=null;u.kb=null;u.dot=null;
     resetPose(u);
     u.mesh.visible=true;u.bar.group.visible=true;
@@ -339,7 +350,7 @@ export function battleStep(dt){
     u.cd=Math.max(0,(u.cd||0)-dt);u.lock=Math.max(0,(u.lock||0)-dt);
     u.silenceT=Math.max(0,(u.silenceT||0)-dt);u.disarmT=Math.max(0,(u.disarmT||0)-dt);u.hasteT=Math.max(0,(u.hasteT||0)-dt);
     if(u.key==='greywolf'&&u.star===3&&!u.summoned&&battleT>=(u.nextPact||7)){u.nextPact=battleT+7;u.castT=1;u.fxTarget=null;castLater(u,.55,()=>{u.poison=[];u.dot=null;u.caustic=null;u.silenceT=u.disarmT=u.fearT=u.stun=u.slowT=0;for(const v of foes(u))if(dist(u,v)<=2)hit(u,v,300,{spell:true});u.hp=Math.max(1,u.hp-150);});}
-    if(u.banish){u.astralFX=(u.astralFX||0)+dt;if(u.astralFX>.23){u.astralFX=0;ring(here(u),['#8b5cf6','#c084fc'],.55,9,.38,.045);}continue;}
+    if(u.banish){if(u.astralAnchor){u.px=u.astralAnchor.x;u.pz=u.astralAnchor.z;}continue;}
     if(u.key==='goats'&&!u.summoned){const kids=livingKids(u);u.atk=u.baseAtk*(1+kids.length*[.06,.08,.10][u.star-1]);if(u.star===3&&!u.goatRevived&&state.summons.filter(v=>v.owner===u&&v.summonType==='goat'&&!v.alive).length>=2){if(summonKids(u,Math.min(2,6-kids.length),true)>0)u.goatRevived=true;}}
     if(u.illusion&&(u.expires-=dt)<=0){die(u);continue;}
     u.rooted=state.zones.some(z=>z.team!==u.team&&Math.hypot(u.px-z.x,u.pz-z.z)<=z.r);u.moving=0;
@@ -359,7 +370,7 @@ export function battleStep(dt){
     if(u.wind&&(u.disarmT>0||!u.wind.t2.alive||u.wind.t2.banish||u.wind.t2.team===u.team)){u.wind=null;u.route=null;u.replan=0;}
     const t=u.wind?.t2||chooseTarget(u,foes(u),state.battleUnits,dt);if(!t)continue;
     const dx=t.px-u.px,dz=t.pz-u.pz;if(inRange(u,t)||u.wind)faceToward(u,Math.atan2(dx,dz));
-    if(!u.wind&&!u.summoned&&!u.silenceT&&!(u.key==='fox'&&t.summoned)&&!(u.key==='goats'&&livingKids(u).length>=[2,4,6][u.star-1])&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog','goats','sirko','duckhealer','ryaba'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){u.fxTarget=t;const result=CAST[u.key](u);if(result!==false){u.mana=0;u.castT=1;u.lock=Math.max(u.lock||0,.25);ftext({x:u.px,y:GY+u.hgt+.3,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);continue;}}
+    if(!u.wind&&!u.summoned&&!u.silenceT&&!(u.key==='fox'&&t.summoned)&&!(u.key==='goats'&&livingKids(u).length>=[2,4,6][u.star-1])&&CAST[u.key]&&u.T.mana>0&&u.mana>=u.T.mana&&(['vovkulaka','mavka','domovyk','magpie','hedgehog','goats','sirko','duckhealer','ryaba'].includes(u.key)||(u.key==='crayfish'&&dist(u,t)<=5.2)||inRange(u,t))){u.fxTarget=t;u.castAnchor=WORLD_CASTS.has(u.key)?castAnchor(u,t):null;const result=CAST[u.key](u);if(result!==false){u.worldCast=!!u.castAnchor&&startWorldCast(u,u.castAnchor);u.mana=0;u.castT=1;u.lock=Math.max(u.lock||0,.25);ftext({x:u.px,y:GY+u.hgt+.3,z:u.pz},u.T.ab,CLSCOL[u.T.cls[0]]);continue;}}
     if(u.wind){ // замах: стоїмо, дивимось на ціль, у момент удару — шкода/снаряд
       u.wind.t-=dt;
       if(u.wind.t<=0){const w=u.wind;u.wind=null;

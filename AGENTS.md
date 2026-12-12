@@ -69,3 +69,6 @@
 
 - Only approved Bible heroes may enter the shared shop pool, bots, board and portraits. `bogatyr`, `strilets`, `vodyanyk`, `volkhv` are archived migration assets, not playable units. Keep the source code/assets for future named Bible heroes; no automatic renaming or stat migration.
 - Prefer the current Character Forge model/animation/VFX for each approved ID. Replace simplified legacy rigs in Forge, not by building more generic block templates. Domovyk is the first remaining legacy-only hero to replace; retain existing Q and approved base statistics. Do not equate imported clips with implemented gameplay.
+
+## Незмінний стандарт просторових VFX (затверджено замовником)
+- Наземні зони, портали, калюжі, вибухи й ударні хвилі створюються у світових координатах поля. Позиція фіксується в момент застосування/влучання і не залежить від подальшого руху, повороту, смерті чи зміни цілі кастера або руху камери. Зона існує рівно до завершення своєї механіки, потім очищається. Не чіпляти її до root моделі. Оригінальні VFX кузні зберігати, але прив'язувати їх до правильного простору. Лише шейдери станів, аури на юнітах і ефекти зброї можуть рухатися разом з носієм; снаряд до влучання має власну траєкторію.
